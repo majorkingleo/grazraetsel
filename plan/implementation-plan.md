@@ -167,7 +167,12 @@ scripts/wine-gui-smoke.sh --stop
 8. **MuPDF's exceptions use `longjmp`.** No C++ objects may live across
    `fz_try()`; declare every pointer/float before it and mark it `fz_var()`.
    GCC's `-Wclobbered` finds most of these.
-9. **Closing the window crashed the app.** Two separate FOX/Win32 traps:
+9. **The theme choice has to be flushed by hand.** This program stops the
+   event loop itself and never destroys `FXApp`, so the registry write that
+   `FXApp::exit()` would perform never happens: `reg().write()` after
+   `writeStringEntry()`. On Wine the "registry" is
+   `AppData/Roaming/<vendor>/<app>.ini`.
+10. **Closing the window crashed the app.** Two separate FOX/Win32 traps:
    - `FXApp::onCmdQuit()` (what `FXApp::ID_QUIT` reaches) calls the C runtime's
      `exit()`, skipping every destructor while objects are still alive.
      `FXApp::exit()` instead closes the display and then the `FXApp`
@@ -182,10 +187,10 @@ scripts/wine-gui-smoke.sh --stop
      reason.
    Diagnosing this needed `SetUnhandledExceptionFilter` + `RtlCaptureStackBackTrace`
    in `src/diag.cpp`: the log then names the module and offset of every frame.
-10. **One C++ runtime, not two.** Linking the exe with `-static-libstdc++`
+11. **One C++ runtime, not two.** Linking the exe with `-static-libstdc++`
    while `libFOX-2.0.dll` imports `libstdc++-6.dll` puts two C++ runtimes in
    one process. Link dynamically (the build script ships the DLLs).
-11. **FOX specifics that bite:**
+12. **FOX specifics that bite:**
    - `FXStatusLine::onUpdate()` resets the visible text to the "normal" text on
      every GUI update: use `setNormalText()`, not just `setText()`.
    - `FXImageView` does **not** own its image; delete the previous `FXImage`
@@ -203,10 +208,14 @@ scripts/wine-gui-smoke.sh --stop
 ## Command line
 
 ```
-grazraetsel.exe [file.pdf]      open that PDF at start (also "open with")
+grazraetsel.exe [file.pdf] [--theme NAME] [--quit-after-ms N]
 pdfrip.exe in.pdf [page] --out out.pdf
            [--find] [--pad PT] [--size WxH] [--preview WxH] [--ppm FILE]
 ```
+
+`--theme` takes `classic`, `dark`, `breeze` (default), `breeze-dark`,
+`breeze-dark-layan` or `bonafides-dark`; `scripts/wine-theme-shots.sh`
+screenshots all six.
 
 ## Still open
 

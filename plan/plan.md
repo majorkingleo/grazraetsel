@@ -106,9 +106,13 @@ Steps in MuPDF:
 - "Open with default program": FOX has no built-in helper, call
   `ShellExecuteW(nullptr, L"open", path, ...)` in a small `_win32` source file.
   Target is Windows-only, so no X11/Wayland fallback is needed.
-- Theme: in `main.cpp`, before `app.init()`, call
-  `app.setAllowedThemes(THEME_PRESET_CLASSIC)` so the GUI uses the built-in
-  classic FOX theme regardless of the desktop theme.
+- Theme: a **Theme** menu with the six built-in presets, same set and same
+  mechanism as `fox2/apps/chart/chartdemo.cpp` (FOX default/classic, FOX dark,
+  FOX Breeze Light, FOX Breeze Dark, FOX Breeze Dark Layan, FOX BonaFides
+  Dark). `app.setAllowedThemes(THEME_PRESET_ALL, THEME_PRESET_BREEZE)` keeps
+  the choice on built-in presets only; **Breeze Light is the default** for a
+  fresh start, the menu selection is remembered in the FOX registry.
+  `--theme NAME` overrides it for one run.
 
 ## Build
 

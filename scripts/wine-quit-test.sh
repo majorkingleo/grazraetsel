@@ -23,6 +23,7 @@ rm -f "$LOG/quit.log" "$RUN/quit.pid"
 
 cat >"$RUN/launch3.sh" <<EOF
 #!/bin/sh
+export WINEPREFIX="$PREFIX"
 echo \$\$ >"$RUN/quit.pid"
 exec wine "$APP" --quit-after-ms 4000 "$ARG" >"$LOG/quit.log" 2>&1
 EOF

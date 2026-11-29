@@ -107,6 +107,7 @@ rm -f "$LOG/gui.log" "$PIDFILE"
 # compositor instead leaves Wine with a dangling X window and aborts it.
 cat >"$RUN/launch.sh" <<EOF
 #!/bin/sh
+export WINEPREFIX="$PREFIX"
 echo \$\$ >"$PIDFILE"
 exec wine "$APP" "$APPARG" >"$LOG/gui.log" 2>&1
 EOF

@@ -23,6 +23,7 @@ sleep 1
 rm -f "$LOG/close.log" "$RUN/close.pid"
 cat >"$RUN/launch.sh" <<EOF
 #!/bin/sh
+export WINEPREFIX="$PREFIX"
 echo \$\$ >"$RUN/close.pid"
 exec wine "$APP" "$ARG" >"$LOG/close.log" 2>&1
 EOF

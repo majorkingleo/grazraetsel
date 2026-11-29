@@ -28,6 +28,12 @@ public:
     ID_SOURCE_SIZE,
     ID_PAGE,
     ID_CROP,
+    ID_THEME_CLASSIC,
+    ID_THEME_DARK,
+    ID_THEME_BREEZE,
+    ID_THEME_BREEZE_DARK,
+    ID_THEME_BREEZE_DARK_LAYAN,
+    ID_THEME_BONAFIDES_DARK,
     ID_QUIT,
     ID_RERENDER,
     ID_LAST
@@ -52,6 +58,7 @@ public:
   long onRerender(FXObject*, FXSelector, void*);
 
   long onQuit(FXObject*, FXSelector, void*);
+  long onTheme(FXObject*, FXSelector, void*);
 
   long onDNDEnter(FXObject*, FXSelector, void*);
   long onDNDMotion(FXObject*, FXSelector, void*);
@@ -69,6 +76,7 @@ protected:
   void scheduleRerender();
   void updateStatus(const FXString& text);
   void syncSourceSize();
+  void applyTheme(FXTheme* theme) override;
   CropBox currentBox() const;
   FXString currentOutputName() const;
 
@@ -78,6 +86,13 @@ private:
 
 protected:
   FXMenuBar*      menubar;
+  FXMenuRadio*    themeClassic;
+  FXMenuRadio*    themeDark;
+  FXMenuRadio*    themeBreeze;
+  FXMenuRadio*    themeBreezeDark;
+  FXMenuRadio*    themeBreezeDarkLayan;
+  FXMenuRadio*    themeBonaFidesDark;
+  FXuint          themePreset;
   FXLabel*        fileLabel;
   FXSpinner*      pageSpinner;
   FXImageView*    view;

@@ -32,6 +32,12 @@ FXDEFMAP(MainWindow) MainWindowMap[] = {
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_PAGE,        MainWindow::onPage),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_CROP,        MainWindow::onCropChanged),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_QUIT,        MainWindow::onQuit),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_CLASSIC, MainWindow::onTheme),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_DARK,    MainWindow::onTheme),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_BREEZE,  MainWindow::onTheme),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_BREEZE_DARK, MainWindow::onTheme),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_BREEZE_DARK_LAYAN, MainWindow::onTheme),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_BONAFIDES_DARK, MainWindow::onTheme),
   FXMAPFUNC(SEL_CLOSE, 0,                            MainWindow::onQuit),
   FXMAPFUNC(SEL_TIMEOUT, MainWindow::ID_QUIT,        MainWindow::onQuit),
   FXMAPFUNC(SEL_CONFIGURE, 0,                        MainWindow::onConfigure),
@@ -102,8 +108,12 @@ static FXString uriToPath(const FXString& uri) {
 
 /// For the FOX object factory (FXIMPLEMENT); never called directly.
 MainWindow::MainWindow()
-  : FXMainWindow(), menubar(nullptr), fileLabel(nullptr),
-    pageSpinner(nullptr), view(nullptr), boxX0(nullptr), boxY0(nullptr),
+  : FXMainWindow(), menubar(nullptr), themeClassic(nullptr), themeDark(nullptr),
+    themeBreeze(nullptr), themeBreezeDark(nullptr),
+    themeBreezeDarkLayan(nullptr), themeBonaFidesDark(nullptr),
+    themePreset(THEME_PRESET_CLASSIC),
+    fileLabel(nullptr), pageSpinner(nullptr), view(nullptr),
+    emptyHint(nullptr), boxX0(nullptr), boxY0(nullptr),
     boxX1(nullptr), boxY1(nullptr), padField(nullptr), outWField(nullptr),
     outHField(nullptr), status(nullptr), previewImage(nullptr), sourceW(0),
     sourceH(0), rerenderToken(nullptr) {}
@@ -111,8 +121,11 @@ MainWindow::MainWindow()
 MainWindow::MainWindow(FXApp* a)
   : FXMainWindow(a, "GRAZWORTR\xc3\x84TSEL-Ripper", nullptr, nullptr, DECOR_ALL,
                  0, 0, 940, 720),
-    menubar(nullptr), fileLabel(nullptr), pageSpinner(nullptr), view(nullptr),
-    emptyHint(nullptr),
+    menubar(nullptr), themeClassic(nullptr), themeDark(nullptr),
+    themeBreeze(nullptr), themeBreezeDark(nullptr),
+    themeBreezeDarkLayan(nullptr), themeBonaFidesDark(nullptr),
+    themePreset(THEME_PRESET_CLASSIC),
+    fileLabel(nullptr), pageSpinner(nullptr), view(nullptr), emptyHint(nullptr),
     boxX0(nullptr), boxY0(nullptr), boxX1(nullptr), boxY1(nullptr),
     padField(nullptr), outWField(nullptr), outHField(nullptr), status(nullptr),
     previewImage(nullptr), sourceW(0), sourceH(0), rerenderToken(nullptr) {
@@ -134,6 +147,23 @@ MainWindow::MainWindow(FXApp* a)
   new FXMenuSeparator(fileMenu);
   new FXMenuCommand(fileMenu, "&Quit\tCtrl-Q", nullptr, this, ID_QUIT);
   new FXMenuTitle(menubar, "&File", nullptr, fileMenu);
+
+  // Theme selection, same presets and same mechanism as the FOX chart demo:
+  // copy the current theme, apply a preset, remember the name for the next
+  // start, and let FXApp relayout every window.
+  FXMenuPane* themeMenu = new FXMenuPane(this);
+  themeClassic = new FXMenuRadio(themeMenu, "FOX &default",
+                                 this, ID_THEME_CLASSIC);
+  themeDark = new FXMenuRadio(themeMenu, "FOX &dark", this, ID_THEME_DARK);
+  themeBreeze = new FXMenuRadio(themeMenu, "FOX &Breeze Light",
+                                this, ID_THEME_BREEZE);
+  themeBreezeDark = new FXMenuRadio(themeMenu, "FOX Breeze D&ark",
+                                    this, ID_THEME_BREEZE_DARK);
+  themeBreezeDarkLayan = new FXMenuRadio(themeMenu, "FOX Breeze Dark &Layan",
+                                         this, ID_THEME_BREEZE_DARK_LAYAN);
+  themeBonaFidesDark = new FXMenuRadio(themeMenu, "FOX &BonaFides Dark",
+                                       this, ID_THEME_BONAFIDES_DARK);
+  new FXMenuTitle(menubar, "&Theme", nullptr, themeMenu);
 
   FXMenuPane* helpMenu = new FXMenuPane(this);
   new FXMenuCommand(helpMenu, "&About...", nullptr, this, ID_ABOUT);
@@ -176,7 +206,7 @@ MainWindow::MainWindow(FXApp* a)
                           nullptr,
                           FRAME_SUNKEN | LAYOUT_FILL_X | LAYOUT_FILL_Y |
                               JUSTIFY_CENTER_X | JUSTIFY_CENTER_Y);
-  emptyHint->setTextColor(getApp()->getShadowColor());
+  emptyHint->setTextColor(getApp()->getTheme()->color(ROLE_TEXT_DISABLED));
 
   view = new FXImageView(body, nullptr, nullptr, 0,
                          FRAME_SUNKEN | LAYOUT_FILL_X | LAYOUT_FILL_Y |
@@ -285,6 +315,22 @@ MainWindow::MainWindow(FXApp* a)
   padField->setText("0");
   outWField->setText("0");
   outHField->setText("0");
+
+  // Mark the preset FXApp ended up with (it may come from the registry).
+  const FXColor surface = getApp()->getTheme()->color(ROLE_SURFACE);
+  if (surface == FXRGB(45, 45, 45)) themePreset = THEME_PRESET_DARK;
+  else if (surface == FXRGB(239, 240, 241)) themePreset = THEME_PRESET_BREEZE;
+  else if (surface == FXRGB(32, 35, 38)) themePreset = THEME_PRESET_BREEZE_DARK;
+  else if (surface == FXRGB(49, 49, 58)) themePreset = THEME_PRESET_BREEZE_DARK_LAYAN;
+  else if (surface == FXRGB(31, 42, 57)) themePreset = THEME_PRESET_BONAFIDES_DARK;
+  else themePreset = THEME_PRESET_CLASSIC;
+
+  themeClassic->setCheck(themePreset == THEME_PRESET_CLASSIC);
+  themeDark->setCheck(themePreset == THEME_PRESET_DARK);
+  themeBreeze->setCheck(themePreset == THEME_PRESET_BREEZE);
+  themeBreezeDark->setCheck(themePreset == THEME_PRESET_BREEZE_DARK);
+  themeBreezeDarkLayan->setCheck(themePreset == THEME_PRESET_BREEZE_DARK_LAYAN);
+  themeBonaFidesDark->setCheck(themePreset == THEME_PRESET_BONAFIDES_DARK);
 
   // Start with the hint, not an empty preview box.
   view->hide();
@@ -610,6 +656,64 @@ long MainWindow::onQuit(FXObject*, FXSelector, void*) {
   diagLog("  quit requested");
   getApp()->stop(0);
   return 1;
+}
+
+long MainWindow::onTheme(FXObject*, FXSelector sel, void*) {
+  FXTheme theme = *getApp()->getTheme();
+  FXString name;
+
+  switch (FXSELID(sel)) {
+    case ID_THEME_DARK:
+      theme.setDark();
+      themePreset = THEME_PRESET_DARK;
+      name = "dark";
+      break;
+    case ID_THEME_BREEZE:
+      theme.setBreezeLight();
+      themePreset = THEME_PRESET_BREEZE;
+      name = "breeze";
+      break;
+    case ID_THEME_BREEZE_DARK:
+      theme.setBreezeDark();
+      themePreset = THEME_PRESET_BREEZE_DARK;
+      name = "breeze-dark";
+      break;
+    case ID_THEME_BREEZE_DARK_LAYAN:
+      theme.setBreezeDarkLayan();
+      themePreset = THEME_PRESET_BREEZE_DARK_LAYAN;
+      name = "breeze-dark-layan";
+      break;
+    case ID_THEME_BONAFIDES_DARK:
+      theme.setBonaFidesDark();
+      themePreset = THEME_PRESET_BONAFIDES_DARK;
+      name = "bonafides-dark";
+      break;
+    default:
+      theme.setClassic();
+      themePreset = THEME_PRESET_CLASSIC;
+      name = "classic";
+      break;
+  }
+
+  themeClassic->setCheck(themePreset == THEME_PRESET_CLASSIC);
+  themeDark->setCheck(themePreset == THEME_PRESET_DARK);
+  themeBreeze->setCheck(themePreset == THEME_PRESET_BREEZE);
+  themeBreezeDark->setCheck(themePreset == THEME_PRESET_BREEZE_DARK);
+  themeBreezeDarkLayan->setCheck(themePreset == THEME_PRESET_BREEZE_DARK_LAYAN);
+  themeBonaFidesDark->setCheck(themePreset == THEME_PRESET_BONAFIDES_DARK);
+
+  // Remember the choice for the next start. The registry is flushed here
+  // explicitly: this program stops the event loop itself and never destroys
+  // FXApp, so the flush FXApp would do at exit never happens.
+  getApp()->reg().writeStringEntry("SETTINGS", "theme", name.text());
+  getApp()->reg().write();
+  getApp()->setTheme(theme);
+  return 1;
+}
+
+void MainWindow::applyTheme(FXTheme* theme) {
+  FXMainWindow::applyTheme(theme);
+  if (emptyHint) emptyHint->setTextColor(theme->color(ROLE_TEXT_DISABLED));
 }
 
 long MainWindow::onAbout(FXObject*, FXSelector, void*) {
