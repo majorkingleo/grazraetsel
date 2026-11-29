@@ -1,0 +1,667 @@
+/********************************************************************************
+*                                                                               *
+*   G R A Z R A E T S E L   --   main window                                    *
+*                                                                               *
+********************************************************************************/
+#include "fx.h"
+
+#include "mainwindow.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+#ifdef WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
+FXDEFMAP(MainWindow) MainWindowMap[] = {
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_OPEN,        MainWindow::onOpen),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_FIND,        MainWindow::onFind),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_SAVE_AS,     MainWindow::onSaveAs),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_OPEN_VIEWER, MainWindow::onOpenViewer),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_ABOUT,       MainWindow::onAbout),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_RESET_BOX,   MainWindow::onResetBox),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_SOURCE_SIZE, MainWindow::onSourceSize),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_PAGE,        MainWindow::onPage),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_CROP,        MainWindow::onCropChanged),
+  FXMAPFUNC(SEL_CONFIGURE, 0,                        MainWindow::onConfigure),
+  FXMAPFUNC(SEL_TIMEOUT, MainWindow::ID_RERENDER,    MainWindow::onRerender),
+  FXMAPFUNC(SEL_DND_ENTER, 0,                        MainWindow::onDNDEnter),
+  FXMAPFUNC(SEL_DND_MOTION, 0,                       MainWindow::onDNDMotion),
+  FXMAPFUNC(SEL_DND_LEAVE, 0,                        MainWindow::onDNDLeave),
+  FXMAPFUNC(SEL_DND_DROP, 0,                         MainWindow::onDNDDrop),
+  };
+
+FXIMPLEMENT(MainWindow, FXMainWindow, MainWindowMap, ARRAYNUMBER(MainWindowMap))
+
+/// Software-rendered preview: how many pixels wide the render request may be.
+enum { PREVIEW_MAX_WIDTH = 2400 };
+
+/// Delay before a resize triggers a new preview render (nanoseconds).
+static const FXTime RERENDER_DELAY = 150000000;  // 150 ms
+
+
+/********************************************************************************
+* Platform helpers
+********************************************************************************/
+
+#ifdef WIN32
+/// Locale independent "%.1f"-style formatting for the text fields.
+static FXString formatPoints(double v) {
+  char buf[64];
+  std::snprintf(buf, sizeof(buf), "%.1f", v);
+  return FXString(buf);
+}
+
+/// Hand a file to the default application registered for it (ShellExecute).
+static bool shellOpen(const FXString& path) {
+  const int len = MultiByteToWideChar(CP_UTF8, 0, path.text(), -1, nullptr, 0);
+  if (len <= 0) return false;
+
+  wchar_t* wide = new wchar_t[(size_t)len];
+  MultiByteToWideChar(CP_UTF8, 0, path.text(), -1, wide, len);
+  const HINSTANCE result =
+      ShellExecuteW(nullptr, L"open", wide, nullptr, nullptr, SW_SHOWNORMAL);
+  delete[] wide;
+  return (INT_PTR)result > 32;
+}
+#else
+static FXString formatPoints(double v) {
+  char buf[64];
+  std::snprintf(buf, sizeof(buf), "%.1f", v);
+  return FXString(buf);
+}
+static bool shellOpen(const FXString&) { return false; }
+#endif
+
+
+/// "file:///C:/dir/with%20space.pdf" -> "C:/dir/with space.pdf"
+static FXString uriToPath(const FXString& uri) {
+  FXString s = uri;
+  if (s.length() >= 7 && FXString::comparecase(s.left(7).text(), "file://") == 0)
+    s = s.right(s.length() - 7);
+  // Drop the leading slash of "/C:/..." on Windows style paths.
+  if (s.length() > 2 && s[0] == '/' && s[2] == ':') s = s.right(s.length() - 1);
+  return FXURL::decode(s);
+}
+
+
+/********************************************************************************
+* Construction
+********************************************************************************/
+
+/// For the FOX object factory (FXIMPLEMENT); never called directly.
+MainWindow::MainWindow()
+  : FXMainWindow(), menubar(nullptr), fileLabel(nullptr),
+    pageSpinner(nullptr), view(nullptr), boxX0(nullptr), boxY0(nullptr),
+    boxX1(nullptr), boxY1(nullptr), padField(nullptr), outWField(nullptr),
+    outHField(nullptr), status(nullptr), previewImage(nullptr), sourceW(0),
+    sourceH(0), rerenderToken(nullptr) {}
+
+MainWindow::MainWindow(FXApp* a)
+  : FXMainWindow(a, "GRAZWORTR\xc3\x84TSEL-Ripper", nullptr, nullptr, DECOR_ALL,
+                 0, 0, 940, 720),
+    menubar(nullptr), fileLabel(nullptr), pageSpinner(nullptr), view(nullptr),
+    boxX0(nullptr), boxY0(nullptr), boxX1(nullptr), boxY1(nullptr),
+    padField(nullptr), outWField(nullptr), outHField(nullptr), status(nullptr),
+    previewImage(nullptr), sourceW(0), sourceH(0), rerenderToken(nullptr) {
+  FXVerticalFrame* root =
+      new FXVerticalFrame(this, LAYOUT_FILL_X | LAYOUT_FILL_Y, 0, 0, 0, 0, 0, 0,
+                          0, 0, 0, 0);
+
+  // ---- menu ----------------------------------------------------------------
+  menubar = new FXMenuBar(root, LAYOUT_FILL_X | FRAME_RAISED);
+
+  FXMenuPane* fileMenu = new FXMenuPane(this);
+  new FXMenuCommand(fileMenu, "&Open PDF...\tCtrl-O", nullptr, this, ID_OPEN);
+  new FXMenuCommand(fileMenu, "&Find GRAZWORTRAETSEL\tCtrl-F", nullptr, this,
+                    ID_FIND);
+  new FXMenuSeparator(fileMenu);
+  new FXMenuCommand(fileMenu, "&Save as...\tCtrl-S", nullptr, this, ID_SAVE_AS);
+  new FXMenuCommand(fileMenu, "Open in &viewer\tCtrl-R", nullptr, this,
+                    ID_OPEN_VIEWER);
+  new FXMenuSeparator(fileMenu);
+  new FXMenuCommand(fileMenu, "&Quit\tCtrl-Q", nullptr, getApp(),
+                    FXApp::ID_QUIT);
+  new FXMenuTitle(menubar, "&File", nullptr, fileMenu);
+
+  FXMenuPane* helpMenu = new FXMenuPane(this);
+  new FXMenuCommand(helpMenu, "&About...", nullptr, this, ID_ABOUT);
+  new FXMenuTitle(menubar, "&Help", nullptr, helpMenu);
+
+  // ---- toolbar -------------------------------------------------------------
+  FXHorizontalFrame* bar =
+      new FXHorizontalFrame(root, LAYOUT_FILL_X | FRAME_RAISED, 0, 0, 0, 0, 4, 4,
+                            2, 2, 4, 4);
+  new FXButton(bar, "&Open...", nullptr, this, ID_OPEN,
+               FRAME_RAISED | FRAME_THICK | LAYOUT_CENTER_Y, 0, 0, 0, 0, 6, 6,
+               3, 3);
+
+  fileLabel = new FXLabel(bar, "Drop a grazer.at PDF here", nullptr,
+                          LAYOUT_FILL_X | LAYOUT_CENTER_Y | JUSTIFY_LEFT);
+
+  new FXLabel(bar, "Page:", nullptr, LAYOUT_CENTER_Y);
+  pageSpinner = new FXSpinner(bar, 5, this, ID_PAGE, SPIN_NORMAL | FRAME_SUNKEN |
+                                                        FRAME_THICK, 0, 0, 0, 0);
+  pageSpinner->setRange(1, 9999);
+  pageSpinner->setValue(RIDDLE_DEFAULT_PAGE);
+
+  new FXButton(bar, "&Find riddle", nullptr, this, ID_FIND,
+               FRAME_RAISED | FRAME_THICK | LAYOUT_CENTER_Y, 0, 0, 0, 0, 6, 6,
+               3, 3);
+
+  // ---- body: preview | settings -------------------------------------------
+  // A plain horizontal frame instead of FXSplitter: the splitter sizes its
+  // panes from the children's creation-time widths, which left the preview at
+  // zero width in this layout.
+  FXHorizontalFrame* body =
+      new FXHorizontalFrame(root, LAYOUT_FILL_X | LAYOUT_FILL_Y, 0, 0, 0, 0, 0,
+                            0, 0, 0, 0, 0);
+
+  view = new FXImageView(body, nullptr, nullptr, 0,
+                         FRAME_SUNKEN | LAYOUT_FILL_X | LAYOUT_FILL_Y |
+                             IMAGEVIEW_CENTER_X | IMAGEVIEW_CENTER_Y);
+
+  FXVerticalFrame* settings =
+      new FXVerticalFrame(body, FRAME_RAISED | LAYOUT_FILL_Y |
+                                    LAYOUT_FIX_WIDTH,
+                          0, 0, 330, 0, 6, 6, 6, 6, 4, 4);
+
+  // Crop rectangle.
+  FXGroupBox* cropGroup =
+      new FXGroupBox(settings, "Crop rectangle (pt, from top-left)",
+                     FRAME_GROOVE | LAYOUT_FILL_X, 0, 0, 0, 0, 6, 6, 4, 4);
+
+  FXHorizontalFrame* r1 = new FXHorizontalFrame(cropGroup, LAYOUT_FILL_X, 0, 0,
+                                                0, 0, 0, 0, 0, 0, 4, 0);
+  new FXLabel(r1, "x0:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxX0 = new FXTextField(r1, 7, this, ID_CROP,
+                          TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
+                              JUSTIFY_RIGHT,
+                          0, 0, 0, 0);
+  new FXLabel(r1, "y top:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxY0 = new FXTextField(r1, 7, this, ID_CROP,
+                          TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
+                              JUSTIFY_RIGHT,
+                          0, 0, 0, 0);
+
+  FXHorizontalFrame* r2 = new FXHorizontalFrame(cropGroup, LAYOUT_FILL_X, 0, 0,
+                                                0, 0, 0, 0, 0, 0, 4, 0);
+  new FXLabel(r2, "x1:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxX1 = new FXTextField(r2, 7, this, ID_CROP,
+                          TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
+                              JUSTIFY_RIGHT,
+                          0, 0, 0, 0);
+  new FXLabel(r2, "y bot:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxY1 = new FXTextField(r2, 7, this, ID_CROP,
+                          TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
+                              JUSTIFY_RIGHT,
+                          0, 0, 0, 0);
+
+  FXHorizontalFrame* r3 = new FXHorizontalFrame(cropGroup, LAYOUT_FILL_X, 0, 0,
+                                                0, 0, 0, 0, 0, 0, 4, 0);
+  new FXLabel(r3, "pad:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  padField = new FXTextField(r3, 7, this, ID_CROP,
+                             TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
+                                 JUSTIFY_RIGHT,
+                             0, 0, 0, 0);
+  new FXButton(r3, "&Reset", nullptr, this, ID_RESET_BOX,
+               FRAME_RAISED | FRAME_THICK | LAYOUT_CENTER_Y, 0, 0, 0, 0, 6, 6,
+               2, 2);
+
+  // Output page size.
+  FXGroupBox* pageGroup =
+      new FXGroupBox(settings, "Output page (pt)", FRAME_GROOVE | LAYOUT_FILL_X,
+                     0, 0, 0, 0, 6, 6, 4, 4);
+
+  FXHorizontalFrame* r4 = new FXHorizontalFrame(pageGroup, LAYOUT_FILL_X, 0, 0,
+                                                0, 0, 0, 0, 0, 0, 4, 0);
+  new FXLabel(r4, "width:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  outWField = new FXTextField(r4, 7, this, ID_CROP,
+                              TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
+                                  JUSTIFY_RIGHT,
+                              0, 0, 0, 0);
+  new FXLabel(r4, "height:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  outHField = new FXTextField(r4, 7, this, ID_CROP,
+                              TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
+                                  JUSTIFY_RIGHT,
+                              0, 0, 0, 0);
+
+  FXHorizontalFrame* r5 = new FXHorizontalFrame(pageGroup, LAYOUT_FILL_X, 0, 0,
+                                                0, 0, 0, 0, 0, 0, 4, 0);
+  new FXButton(r5, "Page &size", nullptr, this, ID_SOURCE_SIZE,
+               FRAME_RAISED | FRAME_THICK | LAYOUT_CENTER_Y, 0, 0, 0, 0, 6, 6,
+               2, 2);
+
+  new FXLabel(settings,
+              "The output PDF stays vector, so it\n"
+              "prints at any resolution. Only the\n"
+              "preview is a bitmap.\n\n"
+              "A page whose fonts MuPDF cannot\n"
+              "embed is rasterised at 600 dpi\n"
+              "instead; the status line says so.",
+              nullptr, JUSTIFY_LEFT | LAYOUT_FILL_X | LAYOUT_TOP | FRAME_NONE);
+
+  // ---- actions -------------------------------------------------------------
+  FXHorizontalFrame* actions =
+      new FXHorizontalFrame(root, LAYOUT_FILL_X | FRAME_RAISED, 0, 0, 0, 0, 4,
+                            4, 3, 3, 4, 4);
+  new FXButton(actions, "&Save as...", nullptr, this, ID_SAVE_AS,
+               FRAME_RAISED | FRAME_THICK, 0, 0, 0, 0, 6, 6, 3, 3);
+  new FXButton(actions, "Open in &viewer", nullptr, this, ID_OPEN_VIEWER,
+               FRAME_RAISED | FRAME_THICK, 0, 0, 0, 0, 6, 6, 3, 3);
+
+  // ---- status bar ---------------------------------------------------------
+  FXStatusBar* statusbar = new FXStatusBar(root, LAYOUT_FILL_X | FRAME_RAISED);
+  // FXStatusBar already creates one status line; reuse it instead of adding a
+  // second one that would show the same text twice.
+  status = statusbar->getStatusLine();
+
+  // ---- defaults ------------------------------------------------------------
+  boxX0->setText(formatPoints(RIDDLE_BOX.x0));
+  boxY0->setText(formatPoints(RIDDLE_BOX.y_top));
+  boxX1->setText(formatPoints(RIDDLE_BOX.x1));
+  boxY1->setText(formatPoints(RIDDLE_BOX.y_bot));
+  padField->setText("0");
+  outWField->setText("0");
+  outHField->setText("0");
+
+  updateStatus("Drop a grazer.at PDF onto this window, or use File > Open.");
+
+  // Accept files dragged onto the window.
+  dropEnable();
+}
+
+MainWindow::~MainWindow() {
+  if (rerenderToken) {
+    getApp()->removeTimeout(this, ID_RERENDER);
+    rerenderToken = nullptr;
+  }
+  closePdf();
+  // FXImageView does not own its image, so the window deletes it.
+  if (previewImage) {
+    view->setImage(nullptr);
+    delete previewImage;
+    previewImage = nullptr;
+  }
+}
+
+
+/********************************************************************************
+* Document handling
+********************************************************************************/
+
+void MainWindow::closePdf() {
+  engine.close();
+  currentPdf = FXString::null;
+  sourceW = sourceH = 0;
+  fileLabel->setText("Drop a grazer.at PDF here");
+  if (previewImage) {
+    view->setImage(nullptr);
+    delete previewImage;
+    previewImage = nullptr;
+  }
+}
+
+void MainWindow::openPdf(const FXString& path) { loadPdf(path); }
+
+void MainWindow::loadPdf(const FXString& path) {
+  if (path.empty()) return;
+
+  getApp()->beginWaitCursor();
+  std::string err;
+  const bool ok = engine.open(std::string(path.text()), err);
+  getApp()->endWaitCursor();
+
+  if (!ok) {
+    FXMessageBox::error(this, MBOX_OK, "Cannot open PDF", "%s", err.c_str());
+    updateStatus(FXString::value("Cannot open %s", path.text()));
+    return;
+  }
+
+  currentPdf = path;
+  fileLabel->setText(FXPath::name(path));
+
+  const int pages = engine.pageCount();
+  pageSpinner->setRange(1, pages > 0 ? pages : 1);
+  if (pageSpinner->getValue() > pages) pageSpinner->setValue(pages > 0 ? pages : 1);
+
+  syncSourceSize();
+  updateStatus(FXString::value("%s: %d pages.", path.text(), pages));
+
+  renderPreview();
+  // The window may not have its final size yet, in which case the render above
+  // used a fallback box; render once more with the real viewport.
+  scheduleRerender();
+}
+
+void MainWindow::syncSourceSize() {
+  if (!engine.isOpen()) return;
+
+  double w = 0, h = 0;
+  std::string err;
+  if (!engine.pageSize(pageSpinner->getValue() - 1, w, h, err)) return;
+
+  sourceW = w;
+  sourceH = h;
+
+  const bool useSource = outWField->getText().toDouble() <= 0.0 ||
+                         outHField->getText().toDouble() <= 0.0;
+  if (useSource) {
+    outWField->setText(formatPoints(w));
+    outHField->setText(formatPoints(h));
+  }
+}
+
+CropBox MainWindow::currentBox() const {
+  FXbool ok0 = false, ok1 = false, ok2 = false, ok3 = false;
+  const double x0 = boxX0->getText().toDouble(&ok0);
+  const double yt = boxY0->getText().toDouble(&ok1);
+  const double x1 = boxX1->getText().toDouble(&ok2);
+  const double yb = boxY1->getText().toDouble(&ok3);
+
+  // Fall back to the known good rectangle if a field cannot be parsed or the
+  // rectangle is degenerate.
+  if (!ok0 || !ok1 || !ok2 || !ok3 || x1 <= x0 || yb <= yt) return RIDDLE_BOX;
+  return CropBox(x0, yt, x1, yb);
+}
+
+FXString MainWindow::currentOutputName() const {
+  FXString base = currentPdf.empty() ? FXString("raetsel.pdf") : currentPdf;
+  base = FXPath::stripExtension(base);
+  return base + FXString::value("-raetsel-p%d.pdf", pageSpinner->getValue());
+}
+
+
+/********************************************************************************
+* Preview
+********************************************************************************/
+
+void MainWindow::renderPreview() {
+  if (!engine.isOpen()) return;
+
+  // Fit the render into the visible area of the image view.
+  const int boxW = (view->getWidth() > 32) ? view->getWidth() - 8 : 640;
+  const int boxH = (view->getHeight() > 32) ? view->getHeight() - 8 : 480;
+
+  getApp()->beginWaitCursor();
+  Preview preview;
+  std::string err;
+  const bool ok = engine.renderPreview(
+      pageSpinner->getValue() - 1, currentBox(),
+      padField->getText().toDouble(), boxW, boxH, preview, err);
+  getApp()->endWaitCursor();
+
+  if (!ok) {
+    updateStatus(FXString::value("Preview failed: %s", err.c_str()));
+    return;
+  }
+
+  FXImage* image = new FXImage(getApp(), nullptr, IMAGE_OWNED, preview.w,
+                               preview.h);
+  FXColor* pixels = image->getData();
+  const int n = preview.w * preview.h;
+  for (int i = 0; i < n; i++) {
+    const unsigned char* s = preview.rgb + (size_t)i * 3u;
+    pixels[i] = FXRGB(s[0], s[1], s[2]);
+  }
+  freePreview(preview);
+  image->create();
+
+  // FXImageView does not delete the previous image; keep exactly one alive.
+  FXImage* previous = previewImage;
+  previewImage = image;
+  view->setImage(image);
+  if (previous) delete previous;
+
+  updateStatus(FXString::value("Page %d of %d, preview %d x %d px.",
+                               pageSpinner->getValue(), engine.pageCount(),
+                               image->getWidth(), image->getHeight()));
+}
+
+void MainWindow::scheduleRerender() {
+  if (rerenderToken) {
+    getApp()->removeTimeout(this, ID_RERENDER);
+    rerenderToken = nullptr;
+  }
+  rerenderToken = getApp()->addTimeout(this, ID_RERENDER, RERENDER_DELAY);
+}
+
+void MainWindow::updateStatus(const FXString& text) {
+  if (!status) return;
+  // FXStatusLine::onUpdate() resets the visible text to the "normal" text on
+  // every GUI update, so a one-shot setText() would be gone immediately.
+  status->setNormalText(text);
+  status->setText(text);
+}
+
+
+/********************************************************************************
+* Message handlers
+********************************************************************************/
+
+long MainWindow::onOpen(FXObject*, FXSelector, void*) {
+  FXString path = FXFileDialog::getOpenFilename(
+      this, "Open grazer.at PDF",
+      currentPdf.empty() ? FXSystem::getCurrentDirectory()
+                         : FXPath::directory(currentPdf),
+      "PDF files (*.pdf)\nAll files (*)");
+  if (!path.empty()) loadPdf(path);
+  return 1;
+}
+
+long MainWindow::onFind(FXObject*, FXSelector, void*) {
+  if (!engine.isOpen()) {
+    FXMessageBox::information(this, MBOX_OK, "No PDF",
+                              "Open a grazer.at PDF first.");
+    return 1;
+  }
+
+  getApp()->beginWaitCursor();
+  const int index = engine.findPage(RIDDLE_KEYWORD);
+  getApp()->endWaitCursor();
+
+  if (index < 0) {
+    FXMessageBox::information(
+        this, MBOX_OK, "Not found",
+        "GRAZWORTR\xc3\x84TSEL was not found in this PDF.\n"
+        "Enter the page number by hand.");
+    updateStatus("Keyword not found; enter the page number by hand.");
+    return 1;
+  }
+
+  pageSpinner->setValue(index + 1);
+  syncSourceSize();
+  renderPreview();
+  return 1;
+}
+
+long MainWindow::onSaveAs(FXObject*, FXSelector, void*) {
+  if (!engine.isOpen()) {
+    FXMessageBox::information(this, MBOX_OK, "No PDF",
+                              "Open a grazer.at PDF first.");
+    return 1;
+  }
+
+  const FXString path = FXFileDialog::getSaveFilename(
+      this, "Save riddle as", currentOutputName(),
+      "PDF files (*.pdf)\nAll files (*)");
+  if (path.empty()) return 1;
+
+  getApp()->beginWaitCursor();
+  std::string err;
+  ExportInfo info;
+  const bool ok = engine.exportPdf(
+      pageSpinner->getValue() - 1, currentBox(), padField->getText().toDouble(),
+      outWField->getText().toDouble(), outHField->getText().toDouble(),
+      std::string(path.text()), err, &info);
+  getApp()->endWaitCursor();
+
+  if (!ok) {
+    FXMessageBox::error(this, MBOX_OK, "Export failed", "%s", err.c_str());
+    updateStatus(FXString::value("Export failed: %s", err.c_str()));
+    return 1;
+  }
+
+  if (info.rasterised) {
+    updateStatus(FXString::value(
+        "Saved %s - page rasterised at %.0f dpi (a font could not be "
+        "embedded).",
+        path.text(), info.dpi));
+  } else {
+    updateStatus(FXString::value("Saved %s (vector)", path.text()));
+  }
+  return 1;
+}
+
+long MainWindow::onOpenViewer(FXObject*, FXSelector, void*) {
+  if (!engine.isOpen()) {
+    FXMessageBox::information(this, MBOX_OK, "No PDF",
+                              "Open a grazer.at PDF first.");
+    return 1;
+  }
+
+  const FXString path =
+      FXSystem::getTempDirectory() + PATHSEPSTRING +
+      FXString::value("grazraetsel-p%d.pdf", pageSpinner->getValue());
+
+  getApp()->beginWaitCursor();
+  std::string err;
+  ExportInfo info;
+  const bool ok = engine.exportPdf(
+      pageSpinner->getValue() - 1, currentBox(), padField->getText().toDouble(),
+      outWField->getText().toDouble(), outHField->getText().toDouble(),
+      std::string(path.text()), err, &info);
+  getApp()->endWaitCursor();
+
+  if (!ok) {
+    FXMessageBox::error(this, MBOX_OK, "Export failed", "%s", err.c_str());
+    return 1;
+  }
+
+  if (!shellOpen(path)) {
+    FXMessageBox::error(this, MBOX_OK, "Cannot open viewer",
+                        "The PDF was written to\n%s\n"
+                        "but no PDF viewer could be started.",
+                        path.text());
+    updateStatus(FXString::value("Could not open %s", path.text()));
+    return 1;
+  }
+
+  updateStatus(FXString::value("Opened %s in the default viewer", path.text()));
+  return 1;
+}
+
+long MainWindow::onAbout(FXObject*, FXSelector, void*) {
+  FXMessageBox::information(
+      this, MBOX_OK, "About",
+      "GRAZWORTR\xc3\x84TSEL-Ripper\n\n"
+      "Cuts the riddle block out of a grazer.at epaper PDF and writes it\n"
+      "as a single print-ready page.\n\n"
+      "PDF engine: MuPDF 1.28 (AGPL-3.0)\n"
+      "GUI: FOX %d.%d.%d (LGPL-3.0)",
+      FOX_MAJOR, FOX_MINOR, FOX_LEVEL);
+  return 1;
+}
+
+long MainWindow::onResetBox(FXObject*, FXSelector, void*) {
+  boxX0->setText(formatPoints(RIDDLE_BOX.x0));
+  boxY0->setText(formatPoints(RIDDLE_BOX.y_top));
+  boxX1->setText(formatPoints(RIDDLE_BOX.x1));
+  boxY1->setText(formatPoints(RIDDLE_BOX.y_bot));
+  padField->setText("0");
+  onCropChanged(nullptr, 0, nullptr);
+  return 1;
+}
+
+long MainWindow::onSourceSize(FXObject*, FXSelector, void*) {
+  if (!engine.isOpen()) return 1;
+  double w = 0, h = 0;
+  std::string err;
+  if (!engine.pageSize(pageSpinner->getValue() - 1, w, h, err)) {
+    updateStatus(FXString::value("%s", err.c_str()));
+    return 1;
+  }
+  outWField->setText(formatPoints(w));
+  outHField->setText(formatPoints(h));
+  updateStatus(FXString::value("Output page set to the source size, %.1f x %.1f pt.",
+                               w, h));
+  return 1;
+}
+
+long MainWindow::onPage(FXObject*, FXSelector, void*) {
+  if (!engine.isOpen()) return 1;
+  syncSourceSize();
+  renderPreview();
+  return 1;
+}
+
+long MainWindow::onCropChanged(FXObject*, FXSelector, void*) {
+  if (!engine.isOpen()) return 1;
+  renderPreview();
+  return 1;
+}
+
+long MainWindow::onConfigure(FXObject* sender, FXSelector sel, void* ptr) {
+  // The preview is re-rendered for the new view size, but not on every single
+  // resize step: the timeout coalesces them.
+  if (engine.isOpen() && ptr) scheduleRerender();
+  return FXMainWindow::onConfigure(sender, sel, ptr);
+}
+
+long MainWindow::onRerender(FXObject*, FXSelector, void*) {
+  rerenderToken = nullptr;
+  renderPreview();
+  return 1;
+}
+
+
+/********************************************************************************
+* Drag and drop
+********************************************************************************/
+
+long MainWindow::onDNDEnter(FXObject*, FXSelector, void* ptr) {
+  FXEvent* event = (FXEvent*)ptr;
+  if (offeredDNDType(FROM_DRAGNDROP, FXWindow::urilistType)) {
+    event->target = FXWindow::urilistType;
+    acceptDrop(DRAG_COPY);
+    return 1;
+  }
+  return 0;
+}
+
+long MainWindow::onDNDMotion(FXObject*, FXSelector, void* ptr) {
+  FXEvent* event = (FXEvent*)ptr;
+  if (offeredDNDType(FROM_DRAGNDROP, FXWindow::urilistType)) {
+    event->target = FXWindow::urilistType;
+    acceptDrop(DRAG_COPY);
+    return 1;
+  }
+  return 0;
+}
+
+long MainWindow::onDNDLeave(FXObject*, FXSelector, void*) {
+  acceptDrop(DRAG_REJECT);
+  return 1;
+}
+
+long MainWindow::onDNDDrop(FXObject*, FXSelector, void*) {
+  acceptDrop(DRAG_COPY);
+
+  FXString data;
+  if (!getDNDData(FROM_DRAGNDROP, FXWindow::urilistType, data)) return 0;
+
+  // A uri-list holds one URI per line; the first one is the dropped file.
+  const FXString first = data.before('\n').before('\r');
+  const FXString path = uriToPath(first);
+  if (path.empty()) return 0;
+
+  loadPdf(path);
+  return 1;
+}

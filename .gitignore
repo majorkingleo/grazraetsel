@@ -1,0 +1,14 @@
+# Build output
+/build-win32/
+/build-native/
+/build-logs/
+/tmp/
+
+# Vendored dependencies (built in place, never committed)
+/extern/mupdf/
+/extern/fox-toolkit-phase2/
+
+# Editor leftovers
+*.o
+*.exe
+*.dll

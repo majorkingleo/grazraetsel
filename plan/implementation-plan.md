@@ -1,0 +1,200 @@
+# Implementation notes — as built
+
+This file started as a step-by-step plan for a small agent. It is now the
+record of what was actually built, with the commands that work and the traps
+that cost time. The user-facing overview is `plan/plan.md`; the code is in
+`src/`.
+
+Status: **working**. The Win32 GUI and a console driver build on this Linux
+host, run under Wine, and produce output that matches `bin/crop_riddle.py`
+pixel for pixel (modulo antialiasing).
+
+## What exists
+
+```
+src/pdfengine.{h,cpp}      MuPDF wrapper: open, page count, keyword search,
+                           crop+scale export, preview render. No FOX types.
+src/pdfrip.cpp             console driver (verification, scripting)
+src/mainwindow.{h,cpp}     FOX 2 GUI
+src/main.cpp               FXApp bootstrap, built-in classic theme
+scripts/build-mupdf-mingw.sh   cross-compile MuPDF -> static libs
+scripts/build-win32.sh         build both exes + copy FOX runtime DLLs
+scripts/wine-gui-smoke.sh      headless sway + Wine smoke test + screenshot
+resources/screenshot-gui.png   screenshot of the running app
+```
+
+Build output (`build-win32/`): `grazraetsel.exe`, `pdfrip.exe`, `libFOX-2.0.dll`,
+`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`.
+
+## Constants (from `bin/crop_riddle.py`)
+
+```
+crop      x 163.8 .. 585.9   y 62.1 .. 614.7   (points, from the page top-left)
+page      606.616 x 819.214 pt
+page      46 by default
+keyword   "RAZWORT"  (the PDF text has a real Ä, so never search the ASCII form)
+```
+
+## Build from scratch
+
+### 1. MuPDF source
+
+The GitHub tag tarball has **no** `thirdparty/` sources (they are submodules),
+so take the official release tarball:
+
+```bash
+cd extern && rm -rf mupdf && mkdir mupdf
+curl -fsSL -o mupdf.tgz \
+  https://mupdf.com/downloads/archive/mupdf-1.28.6-source.tar.gz
+tar xzf mupdf.tgz --strip-components=1 -C mupdf && rm mupdf.tgz
+```
+
+### 2. MuPDF for Windows
+
+```bash
+scripts/build-mupdf-mingw.sh          # --clean to start over
+```
+
+Produces `extern/mupdf/build/mingw/libmupdf.a` and `libmupdf-third.a`
+(409 + 172 objects). Everything MuPDF needs is bundled, so there are no DLL
+dependencies on the target.
+
+`OUT=build/mingw` keeps these apart from the native build in `build/release`.
+
+Gotcha: MuPDF's `ARCH_HAS_SSE` is keyed on the MSVC macros `_M_X64`/`_M_AMD64`,
+and GCC 16 for MinGW-w64 defines those. That switches on the SSE4.1 deskewer,
+which then fails to compile without `-msse4.1`. The script therefore passes
+`XCFLAGS=-DARCH_HAS_SSE=0`; the portable C core is used instead (deskewing is
+only used by OCR, which this app does not do).
+
+Feature switches used: `mujs=no html=no extract=no threading=no
+HAVE_LIBCRYPTO=no HAVE_X11=no HAVE_GLUT=no`. Drops the JS engine, the
+HTML/EPUB engine and its fonts dependencies, keeps freetype/jbig2dec/openjpeg/
+zlib/lcms2/libjpeg/brotli.
+
+### 3. FOX 2 for Windows
+
+```bash
+extern/fox-toolkit-phase2/scripts/build-fox2-mingw-cross.sh --cmake --release
+```
+
+Produces `extern/fox-toolkit-phase2/tmp/build-fox2-cross-cmake/`:
+
+```
+bin/libFOX-2.0.dll          the DLL the app needs at runtime
+lib/libFOX-2.0.dll.a        the import library it links against
+include/fxver.h             generated header, needed on the include path
+```
+
+### 4. The application
+
+```bash
+scripts/build-win32.sh
+```
+
+Links `-static-libgcc -static-libstdc++`, so the exes need only the FOX DLL
+(plus the MinGW runtime DLLs that FOX itself pulls in) on the target.
+
+## Verification
+
+Reference output:
+
+```bash
+python3 bin/crop_riddle.py "sample_data/29. November 2026.pdf" -p 46 -o /tmp/py.pdf
+wine build-win32/pdfrip.exe "Z:\\...\\29. November 2026.pdf" 46 --out 'Z:\tmp\cpp.pdf'
+pdftoppm -r 150 -png -singlefile /tmp/py.pdf  /tmp/py
+pdftoppm -r 150 -png -singlefile /tmp/cpp.pdf /tmp/cpp
+compare -metric AE /tmp/py.png /tmp/cpp.png null:
+```
+
+Results on the fixture (`sample_data/29. November 2026.pdf`):
+
+| check | result |
+| --- | --- |
+| page geometry | both `606.616 x 819.214 pt`, 1 page |
+| raster difference | `1201` of 2 159 768 pixels (0.056 %, antialiasing only) |
+| `--find` | `found "GRAZWORTRÄTSEL" on page 46`, 0.7 s |
+| `--pad 3 --size 595x842` | 426 pixels differ from the Python run |
+| page 44 (font fallback) | 600 dpi raster, 1.98 MB, RMSE 0.15 vs Ghostscript |
+| page 1 (font fallback) | 600 dpi raster, 3.70 MB |
+| page 46 output size | 628 KB, vector |
+| Wine GUI | window opens, classic FOX look, preview correct |
+
+GUI smoke test (private headless sway + Wine, screenshot into
+`tmp/sway-wine/shot-gui.png`):
+
+```bash
+scripts/wine-gui-smoke.sh                              # empty window
+scripts/wine-gui-smoke.sh "sample_data/29. November 2026.pdf"
+scripts/wine-gui-smoke.sh --stop
+```
+
+## Traps that cost time (do not repeat)
+
+1. **MuPDF page space is y-down with the origin at the displayed top-left.**
+   The crop rectangle from the Python script can be used unchanged; do *not*
+   convert `y` to a bottom-left origin. The only adjustment is adding
+   `fz_bound_page()`'s origin.
+2. **The PDF writer flips the page.** `pdf_page_write()` uses
+   `{1,0,0,-1,-x0,y1}`, so a matrix handed to `fz_run_page()` is composed *after*
+   that flip. Verify with the emitted content stream (`/Contents` object), not
+   by guessing.
+3. **`fz_concat(a,b)` applies `a` first, then `b`** (row-vector convention), so
+   the order for "move crop corner to origin, scale, place on page" is
+   `concat(translate(-x0,-y0), concat(scale, translate(ox,oy)))`.
+4. **Content is not clipped by the page box.** Clipping needs an explicit
+   `fz_clip_path()` around the placed crop rectangle, followed by
+   `fz_pop_clip()`; otherwise neighbouring page content shows up next to the
+   crop.
+5. **`fz_new_pixmap_from_page()` sizes the pixmap to the whole page**, so a
+   preview needs `fz_new_pixmap_with_bbox()` plus `fz_new_draw_device()`; the
+   pixmap bounds then clip the render.
+6. **`fz_fill_image()` maps the image's *unit square*, not its pixel grid.**
+   The matrix has to scale `(0,0)-(1,1)` onto the placed rectangle
+   (`fz_scale(w_pt, h_pt)`), otherwise a 3518 px wide image is drawn 0.17 pt
+   wide and the page looks empty. This cost the most time in the raster
+   fallback; the symptom is a blank page with a perfectly correct looking
+   content stream.
+6. **`fz_search_page()` returns the number of quads written**, which is 0 when
+   `hit_max` is 0 — it looks like "not found". Use `fz_search_page_cb()` and
+   return 1 from the callback (search stops at the first hit).
+7. **MuPDF cannot re-embed every font.** Some epaper pages (1 and 44 in the
+   fixture) contain fonts that `pdf_font_writing_supported()` rejects, and
+   `pdf_add_substitute_font()` is unimplemented in 1.28.6, so the vector
+   export throws. `PdfEngine::exportPdf()` therefore falls back to a 600 dpi
+   JPEG (quality 90) of the crop; `ExportInfo::rasterised` reports it and the
+   GUI writes it into the status line. Page 46 (the riddle) stays vector.
+8. **MuPDF's exceptions use `longjmp`.** No C++ objects may live across
+   `fz_try()`; declare every pointer/float before it and mark it `fz_var()`.
+   GCC's `-Wclobbered` finds most of these.
+9. **FOX specifics that bite:**
+   - `FXStatusLine::onUpdate()` resets the visible text to the "normal" text on
+     every GUI update: use `setNormalText()`, not just `setText()`.
+   - `FXImageView` does **not** own its image; delete the previous `FXImage`
+     yourself.
+   - `FXSplitter` sizes panes from the children's creation-time widths, which
+     collapsed the preview to zero width here; a plain `FXHorizontalFrame` with
+     `LAYOUT_FIX_WIDTH` on the side panel is predictable.
+   - `FXIMPLEMENT` instantiates a default constructor: it must exist (even if
+     empty) or the link fails.
+   - `FXString::mid()` takes two arguments in FOX 2.
+   - FOX throws `FXWindowException` on resource errors, and the Windows runtime
+     prints only the type name; catch `FXException` in `main()` and print
+     `what()`.
+
+## Command line
+
+```
+grazraetsel.exe [file.pdf]      open that PDF at start (also "open with")
+pdfrip.exe in.pdf [page] --out out.pdf
+           [--find] [--pad PT] [--size WxH] [--preview WxH] [--ppm FILE]
+```
+
+## Still open
+
+- Drag and drop is implemented (`SEL_DND_DROP`, uri-list) but could not be
+  exercised under Wine; test it on the real Windows host.
+- "Open in viewer" uses `ShellExecuteW(nullptr, L"open", ...)`; also untested on
+  a real Windows installation.
+- Saving keeps the output vector. If a rasterised 600 DPI page is ever wanted,
+  `PdfEngine` needs an option to render instead of embedding.
