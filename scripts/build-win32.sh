@@ -44,12 +44,13 @@ mkdir -p "$OUT"
 
 echo "== console driver =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_STATIC[@]}" -o "$OUT/pdfrip.exe" \
-  "$ROOT/src/pdfengine.cpp" "$ROOT/src/pdfrip.cpp" \
+  "$ROOT/src/pdfengine.cpp" "$ROOT/src/pdfrip.cpp" "$ROOT/src/diag.cpp" \
   "$MUPDF_LIB" "$MUPDF_THIRD" -lm
 
 echo "== GUI =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_STATIC[@]}" -mwindows -o "$OUT/grazraetsel.exe" \
   "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
+  "$ROOT/src/diag.cpp" \
   "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD" "${FOX_PLATFORM_LIBS[@]}" -lm
 
 echo "== runtime DLLs =="

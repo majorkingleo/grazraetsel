@@ -5,6 +5,7 @@
 ********************************************************************************/
 #include "fx.h"
 
+#include "diag.h"
 #include "mainwindow.h"
 
 #include <cstdio>
@@ -274,8 +275,14 @@ MainWindow::MainWindow(FXApp* a)
 
   updateStatus("Drop a grazer.at PDF onto this window, or use File > Open.");
 
-  // Accept files dragged onto the window.
-  dropEnable();
+  // Accept files dragged onto the window. Failing to register the drop target
+  // (OLE not available, hardened policy, ...) must not take the GUI down:
+  // dropping is a convenience, the Open dialog still works.
+  try {
+    dropEnable();
+  } catch (const FXException& e) {
+    diagLog(std::string("  drag and drop unavailable: ") + e.what());
+  }
 }
 
 MainWindow::~MainWindow() {
@@ -403,16 +410,25 @@ void MainWindow::renderPreview() {
     return;
   }
 
-  FXImage* image = new FXImage(getApp(), nullptr, IMAGE_OWNED, preview.w,
-                               preview.h);
-  FXColor* pixels = image->getData();
-  const int n = preview.w * preview.h;
-  for (int i = 0; i < n; i++) {
-    const unsigned char* s = preview.rgb + (size_t)i * 3u;
-    pixels[i] = FXRGB(s[0], s[1], s[2]);
+  FXImage* image = nullptr;
+  try {
+    image = new FXImage(getApp(), nullptr, IMAGE_OWNED, preview.w, preview.h);
+    FXColor* pixels = image->getData();
+    const int n = preview.w * preview.h;
+    for (int i = 0; i < n; i++) {
+      const unsigned char* s = preview.rgb + (size_t)i * 3u;
+      pixels[i] = FXRGB(s[0], s[1], s[2]);
+    }
+    image->create();
+  } catch (const FXException& e) {
+    diagLog(std::string("  preview image failed: ") + e.what());
+    freePreview(preview);
+    delete image;
+    updateStatus(FXString::value("Preview image could not be created: %s",
+                                 e.what()));
+    return;
   }
   freePreview(preview);
-  image->create();
 
   // FXImageView does not delete the previous image; keep exactly one alive.
   FXImage* previous = previewImage;
