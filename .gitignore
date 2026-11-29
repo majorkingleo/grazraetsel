@@ -8,6 +8,9 @@
 /extern/mupdf/
 /extern/fox-toolkit-phase2/
 
+# Test fixtures (the grazer.at epaper issues are not part of the repo)
+/sample_data/
+
 # Editor leftovers
 *.o
 *.exe
