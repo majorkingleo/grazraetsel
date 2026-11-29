@@ -114,6 +114,14 @@ Steps in MuPDF:
   fresh start, the menu selection is remembered in the FOX registry.
   `--theme NAME` overrides it for one run.
 
+## Icon and licences
+
+The window icon is `Uhrturm_Graz.svg` from Wikimedia Commons
+("Uhrturm Graz SVG", C.Stadler/Bwag, CC BY-SA 4.0). The original, the flattened
+copy the program embeds, and the attribution are in `resources/icons/`; the
+full third-party notice (MuPDF AGPL, FOX LGPL, icon CC BY-SA, MinGW runtime) is
+in `NOTICE.md`.
+
 ## Build
 
 As built. Toolchain on this host: `x86_64-w64-mingw32-g++`, Ghostscript and

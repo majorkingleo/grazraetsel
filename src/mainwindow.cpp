@@ -5,6 +5,7 @@
 ********************************************************************************/
 #include "fx.h"
 
+#include "appicon.h"
 #include "diag.h"
 #include "mainwindow.h"
 
@@ -108,7 +109,8 @@ static FXString uriToPath(const FXString& uri) {
 
 /// For the FOX object factory (FXIMPLEMENT); never called directly.
 MainWindow::MainWindow()
-  : FXMainWindow(), menubar(nullptr), themeClassic(nullptr), themeDark(nullptr),
+  : FXMainWindow(), menubar(nullptr), appIcon(nullptr), appMiniIcon(nullptr),
+    themeClassic(nullptr), themeDark(nullptr),
     themeBreeze(nullptr), themeBreezeDark(nullptr),
     themeBreezeDarkLayan(nullptr), themeBonaFidesDark(nullptr),
     themePreset(THEME_PRESET_CLASSIC),
@@ -121,7 +123,8 @@ MainWindow::MainWindow()
 MainWindow::MainWindow(FXApp* a)
   : FXMainWindow(a, "GRAZWORTR\xc3\x84TSEL-Ripper", nullptr, nullptr, DECOR_ALL,
                  0, 0, 940, 720),
-    menubar(nullptr), themeClassic(nullptr), themeDark(nullptr),
+    menubar(nullptr), appIcon(nullptr), appMiniIcon(nullptr),
+    themeClassic(nullptr), themeDark(nullptr),
     themeBreeze(nullptr), themeBreezeDark(nullptr),
     themeBreezeDarkLayan(nullptr), themeBonaFidesDark(nullptr),
     themePreset(THEME_PRESET_CLASSIC),
@@ -132,6 +135,15 @@ MainWindow::MainWindow(FXApp* a)
   FXVerticalFrame* root =
       new FXVerticalFrame(this, LAYOUT_FILL_X | LAYOUT_FILL_Y, 0, 0, 0, 0, 0, 0,
                           0, 0, 0, 0);
+
+  // ---- window icon ---------------------------------------------------------
+  // The Uhrturm artwork (CC BY-SA 4.0, see NOTICE.md) is embedded as vector
+  // source, so FOX rasterises a sharp copy for the title bar, the task bar and
+  // every DPI.
+  appIcon = new FXSVGIcon(getApp(), appicon, FXRGB(192, 192, 192), 0, 64, 64);
+  appMiniIcon = new FXSVGIcon(getApp(), appicon, FXRGB(192, 192, 192), 0, 32, 32);
+  setIcon(appIcon);
+  setMiniIcon(appMiniIcon);
 
   // ---- menu ----------------------------------------------------------------
   menubar = new FXMenuBar(root, LAYOUT_FILL_X | FRAME_RAISED);
@@ -359,6 +371,11 @@ MainWindow::~MainWindow() {
     delete previewImage;
     previewImage = nullptr;
   }
+  // Icons are not owned by the window.
+  setIcon(nullptr);
+  setMiniIcon(nullptr);
+  delete appIcon;
+  delete appMiniIcon;
 }
 
 
@@ -723,7 +740,9 @@ long MainWindow::onAbout(FXObject*, FXSelector, void*) {
       "Cuts the riddle block out of a grazer.at epaper PDF and writes it\n"
       "as a single print-ready page.\n\n"
       "PDF engine: MuPDF 1.28 (AGPL-3.0)\n"
-      "GUI: FOX %d.%d.%d (LGPL-3.0)",
+      "GUI: FOX %d.%d.%d (LGPL-3.0)\n"
+      "Icon: \"Uhrturm Graz SVG\" by C.Stadler/Bwag,\n"
+      "CC BY-SA 4.0, via Wikimedia Commons",
       FOX_MAJOR, FOX_MINOR, FOX_LEVEL);
   return 1;
 }

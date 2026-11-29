@@ -52,7 +52,7 @@ echo "== console driver =="
 echo "== GUI =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -mwindows -o "$OUT/grazraetsel.exe" \
   "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
-  "$ROOT/src/diag.cpp" \
+  "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" \
   "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD" "${FOX_PLATFORM_LIBS[@]}" -lm
 
 echo "== runtime DLLs =="

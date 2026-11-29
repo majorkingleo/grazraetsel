@@ -86,6 +86,8 @@ private:
 
 protected:
   FXMenuBar*      menubar;
+  FXIcon*         appIcon;
+  FXIcon*         appMiniIcon;
   FXMenuRadio*    themeClassic;
   FXMenuRadio*    themeDark;
   FXMenuRadio*    themeBreeze;

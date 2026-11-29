@@ -205,6 +205,30 @@ scripts/wine-gui-smoke.sh --stop
      prints only the type name; catch `FXException` in `main()` and print
      `what()`.
 
+## Application icon
+
+`resources/icons/Uhrturm_Graz.svg` is the original Commons file, kept unchanged
+for the licence; `Uhrturm_Graz-plain.svg` is the same drawing flattened by
+`rsvg-convert` into a single `<path>`. `scripts/make-appicon.sh` embeds the
+flattened file through FOX `reswrap` into `src/appicon.cpp`, and the window
+creates two `FXSVGIcon`s (64 px window icon, 32 px mini icon) from it.
+
+Why the extra flattened file: FOX's FXSVGIcon uses nanosvg, which could not
+parse the Inkscape original (all its `sodipodi:`/`inkscape:` elements), so the
+icon silently stayed empty. The flattened copy loads fine and, because it stays
+vector, FOX rasterises a sharp copy at any DPI.
+
+Two related findings while wiring this up:
+
+- this FOX build has **no zlib**, so `FXPNGImage`/`FXJPEGImage::supported` are
+  false: a PNG icon cannot be loaded and `savePixels` writes nothing. The SVG
+  path avoids the codecs entirely.
+- `FXImage::create()` drops the client-side pixels unless `IMAGE_KEEP` is set,
+  so anything that inspects an icon's pixels has to run before `create()`.
+
+Attribution and licence (CC BY-SA 4.0, attribution required) are in `NOTICE.md`
+and `resources/icons/Uhrturm_Graz.LICENSE.md`, and in the About box.
+
 ## Command line
 
 ```
