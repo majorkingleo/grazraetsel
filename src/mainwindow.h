@@ -28,6 +28,7 @@ public:
     ID_SOURCE_SIZE,
     ID_PAGE,
     ID_CROP,
+    ID_QUIT,
     ID_RERENDER,
     ID_LAST
   };
@@ -49,6 +50,8 @@ public:
   long onCropChanged(FXObject*, FXSelector, void*);
   long onConfigure(FXObject*, FXSelector, void*);
   long onRerender(FXObject*, FXSelector, void*);
+
+  long onQuit(FXObject*, FXSelector, void*);
 
   long onDNDEnter(FXObject*, FXSelector, void*);
   long onDNDMotion(FXObject*, FXSelector, void*);

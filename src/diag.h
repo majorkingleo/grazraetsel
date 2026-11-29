@@ -23,4 +23,8 @@ void diagLog(const std::string& text);
 /// Show an error box (no-op text output on non-Windows).
 void diagShowError(const std::string& caption, const std::string& text);
 
+/// Log the faulting module when the process dies from an access violation.
+/// Without it a crash under Windows/Wine reports a bare address.
+void diagInstallCrashHandler();
+
 #endif

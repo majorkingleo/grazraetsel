@@ -32,9 +32,11 @@ done
 CXXFLAGS=(-std=c++17 -O2 -Wall -Wextra -D WIN32
           -I "$ROOT/src" -I "$FOX_INC" -I "$FOX_GEN_INC" -I "$MUPDF_INC")
 
-# The C++ runtime is linked in statically so the programs need nothing beyond
-# the FOX DLL and the MinGW runtime DLLs that FOX itself requires.
-LDFLAGS_STATIC=(-static-libgcc -static-libstdc++ -Wl,--gc-sections)
+# The C++ runtime is linked *dynamically*, on purpose: libFOX-2.0.dll imports
+# libstdc++-6.dll, and a statically linked second C++ runtime inside the exe
+# makes the process crash on exit (the shutdown path of the two runtimes gets
+# mixed up). Both must use the same DLL.
+LDFLAGS_COMMON=(-Wl,--gc-sections)
 
 # FOX's own platform libraries, from the generated fox-config.
 FOX_PLATFORM_LIBS=(-lcomctl32 -lwsock32 -lwinspool -lmpr -lgdi32 -limm32
@@ -43,12 +45,12 @@ FOX_PLATFORM_LIBS=(-lcomctl32 -lwsock32 -lwinspool -lmpr -lgdi32 -limm32
 mkdir -p "$OUT"
 
 echo "== console driver =="
-"$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_STATIC[@]}" -o "$OUT/pdfrip.exe" \
+"$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -o "$OUT/pdfrip.exe" \
   "$ROOT/src/pdfengine.cpp" "$ROOT/src/pdfrip.cpp" "$ROOT/src/diag.cpp" \
   "$MUPDF_LIB" "$MUPDF_THIRD" -lm
 
 echo "== GUI =="
-"$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_STATIC[@]}" -mwindows -o "$OUT/grazraetsel.exe" \
+"$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -mwindows -o "$OUT/grazraetsel.exe" \
   "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
   "$ROOT/src/diag.cpp" \
   "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD" "${FOX_PLATFORM_LIBS[@]}" -lm

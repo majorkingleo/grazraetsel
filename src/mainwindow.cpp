@@ -31,6 +31,9 @@ FXDEFMAP(MainWindow) MainWindowMap[] = {
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_SOURCE_SIZE, MainWindow::onSourceSize),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_PAGE,        MainWindow::onPage),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_CROP,        MainWindow::onCropChanged),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_QUIT,        MainWindow::onQuit),
+  FXMAPFUNC(SEL_CLOSE, 0,                            MainWindow::onQuit),
+  FXMAPFUNC(SEL_TIMEOUT, MainWindow::ID_QUIT,        MainWindow::onQuit),
   FXMAPFUNC(SEL_CONFIGURE, 0,                        MainWindow::onConfigure),
   FXMAPFUNC(SEL_TIMEOUT, MainWindow::ID_RERENDER,    MainWindow::onRerender),
   FXMAPFUNC(SEL_DND_ENTER, 0,                        MainWindow::onDNDEnter),
@@ -129,8 +132,7 @@ MainWindow::MainWindow(FXApp* a)
   new FXMenuCommand(fileMenu, "Open in &viewer\tCtrl-R", nullptr, this,
                     ID_OPEN_VIEWER);
   new FXMenuSeparator(fileMenu);
-  new FXMenuCommand(fileMenu, "&Quit\tCtrl-Q", nullptr, getApp(),
-                    FXApp::ID_QUIT);
+  new FXMenuCommand(fileMenu, "&Quit\tCtrl-Q", nullptr, this, ID_QUIT);
   new FXMenuTitle(menubar, "&File", nullptr, fileMenu);
 
   FXMenuPane* helpMenu = new FXMenuPane(this);
@@ -597,6 +599,16 @@ long MainWindow::onOpenViewer(FXObject*, FXSelector, void*) {
   }
 
   updateStatus(FXString::value("Opened %s in the default viewer", path.text()));
+  return 1;
+}
+
+long MainWindow::onQuit(FXObject*, FXSelector, void*) {
+  // FOX's own quit path (FXApp::onCmdQuit) calls the C runtime's exit(), which
+  // skips every destructor, and FXApp::exit() closes the display before the
+  // FXApp destructor closes it again - both of which crash on Win32. stop()
+  // only leaves the event loop, so the normal teardown runs exactly once.
+  diagLog("  quit requested");
+  getApp()->stop(0);
   return 1;
 }
 

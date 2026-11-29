@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #ifdef WIN32
 #ifndef NOMINMAX
@@ -21,7 +22,7 @@ bool logTruncated = false;
 
 #ifdef WIN32
 /// Convert a wide string to UTF-8.
-std::string utf8(const wchar_t* wide, int len) {
+static std::string utf8(const wchar_t* wide, int len) {
   if (len <= 0) return std::string();
   std::string out((size_t)len * 4 + 1, '\0');
   const int n = WideCharToMultiByte(CP_UTF8, 0, wide, len, &out[0],
@@ -72,6 +73,63 @@ void diagLog(const std::string& text) {
   std::fputs(text.c_str(), f);
   std::fputc('\n', f);
   std::fclose(f);
+}
+
+#ifdef WIN32
+namespace {
+
+std::string hex(uintptr_t v) {
+  char buf[32];
+  std::snprintf(buf, sizeof(buf), "0x%llX", (unsigned long long)v);
+  return buf;
+}
+
+/// Name of the module that contains address, plus the offset inside it.
+std::string describeAddress(uintptr_t address) {
+  HMODULE module = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          (LPCWSTR)address, &module) ||
+      !module)
+    return "no module";
+
+  wchar_t name[MAX_PATH + 1] = {0};
+  GetModuleFileNameW(module, name, MAX_PATH);
+  const std::string file = utf8(name, (int)wcslen(name));
+  const std::string base = file.find_last_of("\\/") == std::string::npos
+                               ? file
+                               : file.substr(file.find_last_of("\\/") + 1);
+  return base + "+" + hex((uintptr_t)address - (uintptr_t)module) + " (base " +
+         hex((uintptr_t)module) + ")";
+}
+
+LONG WINAPI crashFilter(EXCEPTION_POINTERS* info) {
+  const EXCEPTION_RECORD* rec = info ? info->ExceptionRecord : nullptr;
+  if (rec) {
+    diagLog("  *** unhandled exception " + hex(rec->ExceptionCode) +
+            " at " + describeAddress((uintptr_t)rec->ExceptionAddress));
+    for (DWORD i = 0; i < rec->NumberParameters && i < 2; i++)
+      diagLog("      parameter " + std::to_string(i) + ": " +
+              hex((uintptr_t)rec->ExceptionInformation[i]));
+
+    // A short call stack: each frame is reported as module+offset so it can be
+    // mapped back with objdump even without debug symbols.
+    void* frames[24] = {0};
+    const USHORT count = RtlCaptureStackBackTrace(0, 24, frames, nullptr);
+    for (USHORT i = 0; i < count; i++)
+      diagLog("      frame " + std::to_string(i) + ": " +
+              describeAddress((uintptr_t)frames[i]));
+  }
+  return EXCEPTION_EXECUTE_HANDLER;  // terminate without the debugger popup
+}
+
+}  // namespace
+#endif
+
+void diagInstallCrashHandler() {
+#ifdef WIN32
+  SetUnhandledExceptionFilter(crashFilter);
+#endif
 }
 
 void diagShowError(const std::string& caption, const std::string& text) {

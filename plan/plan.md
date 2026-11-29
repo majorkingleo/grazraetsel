@@ -162,6 +162,10 @@ Done on the fixture `sample_data/29. November 2026.pdf`, page 46:
 4. Preview pane with fit-to-pane re-render, crop override, pad, output size.
 5. Save-as, ShellExecute open, Wine smoke test, screenshot.
 
+Closing the window is safe as well: the app stops the event loop itself
+instead of using FOX's quit action, because both of FOX's own quit paths fault
+on Win32 (see `plan/implementation-plan.md`, traps 9 and 10).
+
 Still to do on the real Windows host: exercise drag and drop and
 "Open in viewer" (both implemented, but not testable under Wine here).
 

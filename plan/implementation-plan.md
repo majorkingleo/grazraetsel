@@ -167,7 +167,25 @@ scripts/wine-gui-smoke.sh --stop
 8. **MuPDF's exceptions use `longjmp`.** No C++ objects may live across
    `fz_try()`; declare every pointer/float before it and mark it `fz_var()`.
    GCC's `-Wclobbered` finds most of these.
-9. **FOX specifics that bite:**
+9. **Closing the window crashed the app.** Two separate FOX/Win32 traps:
+   - `FXApp::onCmdQuit()` (what `FXApp::ID_QUIT` reaches) calls the C runtime's
+     `exit()`, skipping every destructor while objects are still alive.
+     `FXApp::exit()` instead closes the display and then the `FXApp`
+     destructor closes it a second time. Both fault. The app now handles
+     `SEL_CLOSE`/its own Quit menu entry and calls `FXApp::stop()`, which only
+     leaves the event loop.
+   - `FXApp::~FXApp()` closes the display *before* destroying the remaining
+     windows; the window destruction then dereferences the null display
+     (`FXHash` lookup, fault address 0xF) and dies. The `FXApp` object is
+     therefore heap-allocated and intentionally leaked; the process exit
+     reclaims it. FOX's own examples never hit the destructor for the same
+     reason.
+   Diagnosing this needed `SetUnhandledExceptionFilter` + `RtlCaptureStackBackTrace`
+   in `src/diag.cpp`: the log then names the module and offset of every frame.
+10. **One C++ runtime, not two.** Linking the exe with `-static-libstdc++`
+   while `libFOX-2.0.dll` imports `libstdc++-6.dll` puts two C++ runtimes in
+   one process. Link dynamically (the build script ships the DLLs).
+11. **FOX specifics that bite:**
    - `FXStatusLine::onUpdate()` resets the visible text to the "normal" text on
      every GUI update: use `setNormalText()`, not just `setText()`.
    - `FXImageView` does **not** own its image; delete the previous `FXImage`

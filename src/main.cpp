@@ -9,6 +9,7 @@
 #include "mainwindow.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 
@@ -24,28 +25,35 @@ static std::string number(long v) {
 }
 
 static int runApp(int argc, char** argv) {
-  FXApp app(APP_NAME, APP_VENDOR);
+  diagInstallCrashHandler();
+
+  // Deliberately on the heap and never deleted: FXApp's Win32 destructor closes
+  // the display and then destroys the remaining windows, which calls back into
+  // the already closed display and crashes (null FXDisplay -> FXHash lookup).
+  // FOX itself avoids this by calling exit() from its quit handler, which skips
+  // all destructors. The process exit reclaims everything.
+  FXApp* app = new FXApp(APP_NAME, APP_VENDOR);
 
   // The requirement is a *built-in* FOX theme, not whatever the desktop or the
   // Windows registry suggests. Restricting the allowed presets to CLASSIC
   // before init() makes FXApp refuse any other theme and fall back to the
   // compiled-in classic palette.
-  const FXbool themed = app.setAllowedThemes(THEME_PRESET_CLASSIC);
+  const FXbool themed = app->setAllowedThemes(THEME_PRESET_CLASSIC);
 
-  app.init(argc, argv);
+  app->init(argc, argv);
 
   diagLog("grazraetsel " APP_NAME " starting");
   diagLog("  FOX " + number(FOX_MAJOR) + "." + number(FOX_MINOR) + "." +
           number(FOX_LEVEL));
   diagLog("  classic theme enforced: " + std::string(themed ? "yes" : "no"));
-  diagLog("  dpi: " + number(app.getDPI()) + ", awareness " +
-          number(app.getDPIAwareness()) + ", display scale " +
-          number((long)(app.getDisplayScale() * 100)) + "%");
-  diagLog("  screen: " + number(app.getRootWindow()->getWidth()) + "x" +
-          number(app.getRootWindow()->getHeight()));
+  diagLog("  dpi: " + number(app->getDPI()) + ", awareness " +
+          number(app->getDPIAwareness()) + ", display scale " +
+          number((long)(app->getDisplayScale() * 100)) + "%");
+  diagLog("  screen: " + number(app->getRootWindow()->getWidth()) + "x" +
+          number(app->getRootWindow()->getHeight()));
 
-  MainWindow* window = new MainWindow(&app);
-  app.create();
+  MainWindow* window = new MainWindow(app);
+  app->create();
   window->show(PLACEMENT_SCREEN);
 
   diagLog("  window: " + number(window->getWidth()) + "x" +
@@ -54,17 +62,27 @@ static int runApp(int argc, char** argv) {
 
   // "grazraetsel.exe riddle.pdf" or a file dropped onto the icon opens that
   // PDF straight away.
+  long autoquit = 0;
   for (int i = 1; i < argc; i++) {
-    const FXString path = FXString(argv[i]);
-    if (FXStat::isFile(path)) {
-      window->openPdf(path);
-      break;
+    const FXString& arg = FXString(argv[i]);
+    if (arg == "--quit-after-ms" && i + 1 < argc) {
+      autoquit = std::atol(argv[++i]);
+      continue;
+    }
+    if (FXStat::isFile(arg)) {
+      window->openPdf(arg);
+      continue;
     }
   }
 
-  const int result = app.run();
+  // Test hook: quit through the normal path after N milliseconds. Used by
+  // scripts/wine-quit-test.sh to exercise the shutdown without depending on
+  // the window manager's close request.
+  if (autoquit > 0)
+    app->addTimeout(window, MainWindow::ID_QUIT, (FXTime)autoquit * 1000000);
+
+  const int result = app->run();
   diagLog("  event loop finished: " + number(result));
-  diagLog("  log: " + diagPath());
 
   // The window is not owned by the application object.
   delete window;
