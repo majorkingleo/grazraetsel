@@ -7,7 +7,8 @@
 #   scripts/wine-gui-smoke.sh FILE.pdf         start it with a PDF already open
 #   scripts/wine-gui-smoke.sh --stop           stop sway and the app
 #
-# Output: tmp/sway-wine/shot-*.png, build-logs/gui.log
+# Output: tmp/sway-wine/shot-gui.png, build-logs/gui.log, and the application
+# log in %TEMP% of the Wine prefix.
 #
 set -uo pipefail
 
@@ -16,28 +17,36 @@ RUN="$ROOT/tmp/sway-wine"
 PREFIX="$ROOT/tmp/wineprefix"
 LOG="$ROOT/build-logs"
 APP="$ROOT/build-win32/grazraetsel.exe"
+PIDFILE="$ROOT/tmp/gui.pid"
 
 export XDG_RUNTIME_DIR="$RUN"
 export WAYLAND_DISPLAY=wayland-1
 export WINEPREFIX="$PREFIX"
 export WINEDEBUG=-all
-export WINEDLLOVERRIDES="mscoree,mshtml="
-unset DISPLAY
+export WINEDLLOVERRIDES="mscoree,mshtml"
 export WLR_BACKENDS=headless
 export WLR_RENDERER=pixman
 export WLR_LIBINPUT_NO_DEVICES=1
 export WLR_HEADLESS_OUTPUTS=1
+# DISPLAY is inherited from sway (see the launch below), so it always matches
+# whatever display number Xwayland picked.
 
 mkdir -p "$LOG"
 
 sway_pid() { pgrep -f "sway --unsupported-gpu -c $RUN/config" || true; }
-window_up() { swaymsg -t get_tree | grep -q 'GRAZWORTR'; }
+window_up() { timeout 10 swaymsg -t get_tree 2>/dev/null | grep -q 'GRAZWORTR'; }
 
 stop_all() {
-  local pid
-  pid=$(sway_pid)
-  [ -n "$pid" ] && kill "$pid" 2>/dev/null
-  pkill -f "$APP" 2>/dev/null
+  if [ -f "$PIDFILE" ]; then
+    local pid
+    pid=$(cat "$PIDFILE")
+    kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null
+    rm -f "$PIDFILE"
+  fi
+  WINEPREFIX="$PREFIX" wineserver -k 2>/dev/null
+  local sp
+  sp=$(sway_pid)
+  [ -n "$sp" ] && kill "$sp" 2>/dev/null
   sleep 1
 }
 
@@ -51,7 +60,6 @@ APPARG=""
 if [ -n "${1:-}" ] && [ -f "$1" ]; then
   APPARG=$(winepath -w "$1")
 fi
-
 [ -f "$APP" ] || { echo "missing $APP" >&2; exit 1; }
 
 # ---- compositor ------------------------------------------------------------
@@ -82,26 +90,44 @@ if [ ! -d "$PREFIX/drive_c" ]; then
 fi
 
 # ---- application -----------------------------------------------------------
-swaymsg '[title="GRAZWORTRÄTSEL-Ripper"] kill' >/dev/null 2>&1
+if [ -f "$PIDFILE" ]; then
+  old=$(cat "$PIDFILE")
+  kill -- "-$old" 2>/dev/null
+  rm -f "$PIDFILE"
+fi
+WINEPREFIX="$PREFIX" wineserver -k 2>/dev/null
 sleep 1
-echo "== starting $APP =="
-# Launch through sway so the child inherits sway's Xwayland DISPLAY.
-rm -f "$LOG/gui.log"
-swaymsg exec "wine '$APP' '$APPARG' >'$LOG/gui.log' 2>&1" >/dev/null 2>&1
+
+echo "== starting $APP $APPARG =="
+rm -f "$LOG/gui.log" "$PIDFILE"
+
+# The launcher runs as a child of sway, so it inherits the DISPLAY of sway's
+# Xwayland no matter which display number it picked. setsid makes the whole
+# Wine process group stoppable as a unit; killing the *window* through the
+# compositor instead leaves Wine with a dangling X window and aborts it.
+cat >"$RUN/launch.sh" <<EOF
+#!/bin/sh
+echo \$\$ >"$PIDFILE"
+exec wine "$APP" "$APPARG" >"$LOG/gui.log" 2>&1
+EOF
+chmod +x "$RUN/launch.sh"
+timeout 10 swaymsg exec "setsid '$RUN/launch.sh'" >/dev/null 2>&1
 
 for _ in $(seq 1 60); do
-  pgrep -f "$APP" >/dev/null && break
+  window_up && break
   sleep 0.5
 done
 
-sleep 12
-if ! pgrep -f "$APP" >/dev/null; then
-  echo "FAIL: the GUI is not running"
+sleep 8
+if ! window_up; then
+  echo "FAIL: no window"
   sed -n '1,20p' "$LOG/gui.log"
   exit 1
 fi
 
 echo "== windows =="
-swaymsg -t get_tree | grep -E '"(name|app_id)"' | head -20
+timeout 10 swaymsg -t get_tree 2>/dev/null | grep -E '"(name|app_id)"' | head -20
 
-grim "$RUN/shot-gui.png" && echo "screenshot: $RUN/shot-gui.png"
+timeout 20 grim "$RUN/shot-gui.png" && echo "screenshot: $RUN/shot-gui.png" || echo "FAIL: grim"
+echo "application log:"
+sed -n '1,20p' "$PREFIX"/drive_c/users/*/AppData/Local/Temp/grazraetsel.log 2>/dev/null

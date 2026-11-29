@@ -78,6 +78,7 @@ protected:
   FXLabel*        fileLabel;
   FXSpinner*      pageSpinner;
   FXImageView*    view;
+  FXLabel*        emptyHint;
   FXTextField*    boxX0;
   FXTextField*    boxY0;
   FXTextField*    boxX1;

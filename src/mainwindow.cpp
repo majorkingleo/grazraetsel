@@ -109,6 +109,7 @@ MainWindow::MainWindow(FXApp* a)
   : FXMainWindow(a, "GRAZWORTR\xc3\x84TSEL-Ripper", nullptr, nullptr, DECOR_ALL,
                  0, 0, 940, 720),
     menubar(nullptr), fileLabel(nullptr), pageSpinner(nullptr), view(nullptr),
+    emptyHint(nullptr),
     boxX0(nullptr), boxY0(nullptr), boxX1(nullptr), boxY1(nullptr),
     padField(nullptr), outWField(nullptr), outHField(nullptr), status(nullptr),
     previewImage(nullptr), sourceW(0), sourceH(0), rerenderToken(nullptr) {
@@ -164,6 +165,16 @@ MainWindow::MainWindow(FXApp* a)
   FXHorizontalFrame* body =
       new FXHorizontalFrame(root, LAYOUT_FILL_X | LAYOUT_FILL_Y, 0, 0, 0, 0, 0,
                             0, 0, 0, 0, 0);
+
+  // Until a PDF is loaded the preview area shows a hint instead of an empty
+  // grey box, so "nothing drawn yet" cannot be mistaken for a broken window.
+  emptyHint = new FXLabel(body,
+                          "Drop a grazer.at PDF here\n"
+                          "or use File > Open...",
+                          nullptr,
+                          FRAME_SUNKEN | LAYOUT_FILL_X | LAYOUT_FILL_Y |
+                              JUSTIFY_CENTER_X | JUSTIFY_CENTER_Y);
+  emptyHint->setTextColor(getApp()->getShadowColor());
 
   view = new FXImageView(body, nullptr, nullptr, 0,
                          FRAME_SUNKEN | LAYOUT_FILL_X | LAYOUT_FILL_Y |
@@ -273,6 +284,9 @@ MainWindow::MainWindow(FXApp* a)
   outWField->setText("0");
   outHField->setText("0");
 
+  // Start with the hint, not an empty preview box.
+  view->hide();
+
   updateStatus("Drop a grazer.at PDF onto this window, or use File > Open.");
 
   // Accept files dragged onto the window. Failing to register the drop target
@@ -314,6 +328,12 @@ void MainWindow::closePdf() {
     delete previewImage;
     previewImage = nullptr;
   }
+  if (emptyHint) {
+    view->hide();
+    emptyHint->show();
+    view->getParent()->recalc();
+    view->getParent()->layout();
+  }
 }
 
 void MainWindow::openPdf(const FXString& path) { loadPdf(path); }
@@ -334,6 +354,12 @@ void MainWindow::loadPdf(const FXString& path) {
 
   currentPdf = path;
   fileLabel->setText(FXPath::name(path));
+
+  // Swap the placeholder text for the real preview pane.
+  if (emptyHint) emptyHint->hide();
+  view->show();
+  view->getParent()->recalc();
+  view->getParent()->layout();
 
   const int pages = engine.pageCount();
   pageSpinner->setRange(1, pages > 0 ? pages : 1);
