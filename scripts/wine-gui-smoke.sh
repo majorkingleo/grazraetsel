@@ -31,6 +31,7 @@ export WLR_HEADLESS_OUTPUTS=1
 mkdir -p "$LOG"
 
 sway_pid() { pgrep -f "sway --unsupported-gpu -c $RUN/config" || true; }
+window_up() { swaymsg -t get_tree | grep -q 'GRAZWORTR'; }
 
 stop_all() {
   local pid
@@ -81,7 +82,7 @@ if [ ! -d "$PREFIX/drive_c" ]; then
 fi
 
 # ---- application -----------------------------------------------------------
-pkill -f "$APP" 2>/dev/null
+swaymsg '[title="GRAZWORTRÄTSEL-Ripper"] kill' >/dev/null 2>&1
 sleep 1
 echo "== starting $APP =="
 # Launch through sway so the child inherits sway's Xwayland DISPLAY.
