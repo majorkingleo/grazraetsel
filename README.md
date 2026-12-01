@@ -128,8 +128,9 @@ plan/                   design notes and the as-built implementation record
 
 ## Licence
 
-The application itself is not published under a licence in this repository.
-Bundled components have their own terms, documented in `NOTICE.md`:
+The application source is licensed under the **BSD 3-Clause License**; see
+`LICENSE`. Bundled components have their own terms, documented in
+`NOTICE.md`:
 
 - **MuPDF 1.28** — AGPL-3.0 (or commercial). Distributing binaries under the
   AGPL means the corresponding source must be available.
