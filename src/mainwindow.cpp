@@ -268,40 +268,39 @@ MainWindow::MainWindow(FXApp* a)
       new FXGroupBox(settings, "Crop rectangle (pt, from top-left)",
                      FRAME_GROOVE | LAYOUT_FILL_X, 0, 0, 0, 0, 6, 6, 4, 4);
 
-  FXHorizontalFrame* r1 = new FXHorizontalFrame(cropGroup, LAYOUT_FILL_X, 0, 0,
-                                                0, 0, 0, 0, 0, 0, 4, 0);
-  new FXLabel(r1, "x0:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
-  boxX0 = new FXTextField(r1, 7, this, ID_CROP,
+  // A matrix instead of one horizontal frame per line: the labels and the
+  // fields then share their column widths, so x0/y top, x1/y bot and pad line
+  // up no matter how long a label or how wide a theme makes a field.
+  FXMatrix* cropGrid =
+      new FXMatrix(cropGroup, 4, MATRIX_BY_COLUMNS | LAYOUT_FILL_X, 0, 0, 0, 0,
+                   0, 0, 0, 0, 4, 4);
+  new FXLabel(cropGrid, "x0:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxX0 = new FXTextField(cropGrid, 7, this, ID_CROP,
                           TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
                               JUSTIFY_RIGHT,
                           0, 0, 0, 0);
-  new FXLabel(r1, "y top:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
-  boxY0 = new FXTextField(r1, 7, this, ID_CROP,
+  new FXLabel(cropGrid, "y top:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxY0 = new FXTextField(cropGrid, 7, this, ID_CROP,
                           TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
                               JUSTIFY_RIGHT,
                           0, 0, 0, 0);
-
-  FXHorizontalFrame* r2 = new FXHorizontalFrame(cropGroup, LAYOUT_FILL_X, 0, 0,
-                                                0, 0, 0, 0, 0, 0, 4, 0);
-  new FXLabel(r2, "x1:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
-  boxX1 = new FXTextField(r2, 7, this, ID_CROP,
+  new FXLabel(cropGrid, "x1:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxX1 = new FXTextField(cropGrid, 7, this, ID_CROP,
                           TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
                               JUSTIFY_RIGHT,
                           0, 0, 0, 0);
-  new FXLabel(r2, "y bot:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
-  boxY1 = new FXTextField(r2, 7, this, ID_CROP,
+  new FXLabel(cropGrid, "y bot:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  boxY1 = new FXTextField(cropGrid, 7, this, ID_CROP,
                           TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
                               JUSTIFY_RIGHT,
                           0, 0, 0, 0);
-
-  FXHorizontalFrame* r3 = new FXHorizontalFrame(cropGroup, LAYOUT_FILL_X, 0, 0,
-                                                0, 0, 0, 0, 0, 0, 4, 0);
-  new FXLabel(r3, "pad:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
-  padField = new FXTextField(r3, 7, this, ID_CROP,
+  new FXLabel(cropGrid, "pad:", nullptr, LAYOUT_CENTER_Y | JUSTIFY_RIGHT);
+  padField = new FXTextField(cropGrid, 7, this, ID_CROP,
                              TEXTFIELD_REAL | FRAME_SUNKEN | FRAME_THICK |
                                  JUSTIFY_RIGHT,
                              0, 0, 0, 0);
-  new FXButton(r3, "&Reset", nullptr, this, ID_RESET_BOX,
+  new FXFrame(cropGrid, LAYOUT_FILL_X);  // empty cell before the button
+  new FXButton(cropGrid, "&Reset", nullptr, this, ID_RESET_BOX,
                FRAME_RAISED | FRAME_THICK | LAYOUT_CENTER_Y, 0, 0, 0, 0, 6, 6,
                2, 2);
 
