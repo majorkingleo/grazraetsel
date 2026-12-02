@@ -31,7 +31,7 @@ for f in "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD"; do
 done
 
 CXXFLAGS=(-std=c++17 -O2 -Wall -Wextra -D WIN32
-          -I "$ROOT/src" -I "$FOX_INC" -I "$FOX_GEN_INC" -I "$MUPDF_INC")
+          -I "$ROOT/src" -I "$OUT" -I "$FOX_INC" -I "$FOX_GEN_INC" -I "$MUPDF_INC")
 
 # The C++ runtime is linked *dynamically*, on purpose: libFOX-2.0.dll imports
 # libstdc++-6.dll, and a statically linked second C++ runtime inside the exe
@@ -44,6 +44,7 @@ FOX_PLATFORM_LIBS=(-lcomctl32 -lwsock32 -lwinspool -lmpr -lgdi32 -limm32
                    -lmsimg32 -lgdiplus -lshell32 -luser32)
 
 mkdir -p "$OUT"
+"$ROOT/scripts/gen-version.sh" "$OUT/version.h"
 
 # Explorer's icon for the exe (and for shortcuts that use the exe's icon).
 # The console driver does not need it.

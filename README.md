@@ -155,6 +155,8 @@ Known gaps on this host: drag and drop and "Open in viewer"
 ## Source layout
 
 ```
+VERSION.txt             application version, shown in Help > About
+scripts/gen-version.sh  VERSION.txt + git commit -> build/version.h
 src/pdfengine.{h,cpp}   MuPDF wrapper — no FOX types: open, page count,
                         keyword search, crop+scale export, preview render
 src/pdfrip.cpp          console driver

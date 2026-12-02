@@ -9,6 +9,9 @@
 #include "desktopicon.h"
 #include "diag.h"
 #include "mainwindow.h"
+#include "version.h"
+
+#include <mupdf/fitz/version.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -811,10 +814,12 @@ void MainWindow::applyTheme(FXTheme* theme) {
 long MainWindow::onAbout(FXObject*, FXSelector, void*) {
   FXMessageBox::information(
       this, MBOX_OK, "About",
-      "GRAZWORTR\xc3\x84TSEL-Ripper\n\n"
+      "GRAZWORTR\xc3\x84TSEL-Ripper " APP_VERSION_STRING "\n"
+      "by Martin Oberzalek\n"
+      "Build " APP_GIT_COMMIT " (" APP_GIT_DATE ")\n\n"
       "Cuts the riddle block out of a grazer.at epaper PDF and writes it\n"
       "as a single print-ready page.\n\n"
-      "PDF engine: MuPDF 1.28 (AGPL-3.0)\n"
+      "PDF engine: MuPDF " FZ_VERSION " (AGPL-3.0)\n"
       "GUI: FOX %d.%d.%d (LGPL-3.0)\n"
       "Icon: \"Uhrturm Graz SVG\" by C.Stadler/Bwag,\n"
       "CC BY-SA 4.0, via Wikimedia Commons",

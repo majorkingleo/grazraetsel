@@ -139,6 +139,7 @@ if [ "$clean" = yes ]; then
   rm -rf -- "$OUT"
 fi
 mkdir -p "$OUT"
+"$ROOT/scripts/gen-version.sh" "$OUT/version.h"
 
 if [ "$build_type" = debug ]; then
   OPTFLAGS=(-O0 -g)
@@ -147,7 +148,8 @@ else
 fi
 
 CXXFLAGS=(-std=c++17 "${OPTFLAGS[@]}" -Wall -Wextra
-          -I "$ROOT/src" -I "$FOX_INC" -I "$FOX_GEN_INC" -I "$MUPDF_INC")
+          -I "$ROOT/src" -I "$OUT" -I "$FOX_INC" -I "$FOX_GEN_INC"
+          -I "$MUPDF_INC")
 LDFLAGS_COMMON=(-Wl,--gc-sections)
 MUPDF_LIBS=("$MUPDF_LIB" "$MUPDF_THIRD" -lm)
 
