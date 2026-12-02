@@ -24,6 +24,7 @@ MUPDF_THIRD="$ROOT/extern/mupdf/build/mingw/libmupdf-third.a"
 
 CXX=${CXX:-x86_64-w64-mingw32-g++}
 STRIP=${STRIP:-x86_64-w64-mingw32-strip}
+WINDRES=${WINDRES:-x86_64-w64-mingw32-windres}
 
 for f in "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD"; do
   [ -f "$f" ] || { echo "missing $f (build the dependencies first)" >&2; exit 1; }
@@ -44,6 +45,13 @@ FOX_PLATFORM_LIBS=(-lcomctl32 -lwsock32 -lwinspool -lmpr -lgdi32 -limm32
 
 mkdir -p "$OUT"
 
+# Explorer's icon for the exe (and for shortcuts that use the exe's icon).
+# The console driver does not need it.
+echo "== resources =="
+RES_O="$OUT/grazraetsel-res.o"
+"$WINDRES" --include-dir "$ROOT/resources" -i "$ROOT/resources/grazraetsel.rc" \
+  -o "$RES_O"
+
 echo "== console driver =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -o "$OUT/pdfrip.exe" \
   "$ROOT/src/pdfengine.cpp" "$ROOT/src/pdfrip.cpp" "$ROOT/src/diag.cpp" \
@@ -53,6 +61,7 @@ echo "== GUI =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -mwindows -o "$OUT/grazraetsel.exe" \
   "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
   "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" \
+  "$RES_O" \
   "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD" "${FOX_PLATFORM_LIBS[@]}" -lm
 
 echo "== runtime DLLs =="

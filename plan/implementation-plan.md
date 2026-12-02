@@ -21,6 +21,8 @@ scripts/build-mupdf-mingw.sh   cross-compile MuPDF -> static libs
 scripts/build-win32.sh         build both exes + copy FOX runtime DLLs
 scripts/build-mupdf-linux.sh   native MuPDF -> static libs
 scripts/build-linux-wayland.sh native GUI + pdfrip against FOX 2 Wayland
+scripts/make-windows-icon.sh   SVG -> multi-size .ico for the exe resource
+resources/grazraetsel.rc       Win32 icon resource (windres in the build)
 scripts/wine-gui-smoke.sh      headless sway + Wine smoke test + screenshot
 resources/screenshot-gui.png   screenshot of the running app
 ```

@@ -1,0 +1,11 @@
+/*
+ * Win32 resource script for grazraetsel.exe.
+ *
+ * The icon is the explorer/start menu icon of the executable and the default
+ * for shortcuts that do not override it. Same artwork as the FOX window icon:
+ * "Uhrturm Graz SVG" by C.Stadler/Bwag, CC BY-SA 4.0; see NOTICE.md and
+ * resources/icons/Uhrturm_Graz.LICENSE.md.
+ *
+ * Built by scripts/build-win32.sh with MinGW-w64's windres.
+ */
+1 ICON "icons/Uhrturm_Graz.ico"
