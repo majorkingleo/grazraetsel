@@ -60,11 +60,15 @@ echo "== console driver =="
 echo "== GUI =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -mwindows -o "$OUT/grazraetsel.exe" \
   "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
-  "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" \
+  "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" "$ROOT/src/desktopicon.cpp" \
   "$RES_O" \
-  "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD" "${FOX_PLATFORM_LIBS[@]}" -lm
+  "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD" "${FOX_PLATFORM_LIBS[@]}" \
+  -lole32 -luuid -lm
 
-echo "== runtime DLLs =="
+echo "== runtime files =="
+# "Create Desktop Icon" writes a .lnk that points at this icon; keep it next
+# to the exe so the zipped build directory stays self-contained.
+cp -f "$ROOT/resources/icons/Uhrturm_Graz.ico" "$OUT/"
 cp -f "$FOX_BUILD/bin/libFOX-2.0.dll" \
       "$FOX_BUILD/bin/libgcc_s_seh-1.dll" \
       "$FOX_BUILD/bin/libstdc++-6.dll" \

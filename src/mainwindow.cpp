@@ -6,6 +6,7 @@
 #include "fx.h"
 
 #include "appicon.h"
+#include "desktopicon.h"
 #include "diag.h"
 #include "mainwindow.h"
 
@@ -36,6 +37,10 @@ FXDEFMAP(MainWindow) MainWindowMap[] = {
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_SOURCE_SIZE, MainWindow::onSourceSize),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_PAGE,        MainWindow::onPage),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_CROP,        MainWindow::onCropChanged),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_CREATE_DESKTOP,
+            MainWindow::onCreateDesktopIcon),
+  FXMAPFUNC(SEL_COMMAND, MainWindow::ID_CREATE_START_MENU,
+            MainWindow::onCreateStartMenuEntry),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_QUIT,        MainWindow::onQuit),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_CLASSIC, MainWindow::onTheme),
   FXMAPFUNC(SEL_COMMAND, MainWindow::ID_THEME_DARK,    MainWindow::onTheme),
@@ -179,6 +184,10 @@ MainWindow::MainWindow(FXApp* a)
   new FXMenuCommand(fileMenu, "Open in &viewer\tCtrl-R", nullptr, this,
                     ID_OPEN_VIEWER);
   new FXMenuSeparator(fileMenu);
+  new FXMenuCommand(fileMenu, "Create Desktop &Icon", nullptr, this,
+                    ID_CREATE_DESKTOP);
+  new FXMenuCommand(fileMenu, "Create &Start Menu Entry", nullptr, this,
+                    ID_CREATE_START_MENU);
   new FXMenuCommand(fileMenu, "&Quit\tCtrl-Q", nullptr, this, ID_QUIT);
   new FXMenuTitle(menubar, "&File", nullptr, fileMenu);
 
@@ -646,6 +655,43 @@ long MainWindow::onSaveAs(FXObject*, FXSelector, void*) {
   } else {
     updateStatus(FXString::value("Saved %s (vector)", path.text()));
   }
+  return 1;
+}
+
+long MainWindow::onCreateDesktopIcon(FXObject*, FXSelector, void*) {
+  return createEntry(false);
+}
+
+long MainWindow::onCreateStartMenuEntry(FXObject*, FXSelector, void*) {
+  return createEntry(true);
+}
+
+long MainWindow::createEntry(bool startMenu) {
+  // The build scripts copy the icon next to the executable, so a zipped
+  // build directory works as a binary distribution.
+#ifdef WIN32
+  const std::string icon = executableDirectory() + "\\Uhrturm_Graz.ico";
+#else
+  const std::string icon = executableDirectory() + "/Uhrturm_Graz.png";
+#endif
+  const DesktopIconResult result =
+      startMenu ? createStartMenuEntry(executablePath(), icon)
+                : createDesktopIcon(executablePath(), icon);
+  if (!result.ok) {
+    diagLog(std::string("  ") + (startMenu ? "start menu" : "desktop icon") +
+            " failed: " + result.error);
+    FXMessageBox::error(this, MBOX_OK, "Shortcut", "%s",
+                        result.error.c_str());
+    updateStatus(FXString::value("Could not create the %s: %s",
+                                 startMenu ? "start menu entry" : "desktop icon",
+                                 result.error.c_str()));
+    return 1;
+  }
+  diagLog(std::string("  ") + (startMenu ? "start menu" : "desktop icon") +
+          " written: " + result.path);
+  updateStatus(FXString::value("%s created: %s",
+                               startMenu ? "Start menu entry" : "Desktop icon",
+                               result.path.c_str()));
   return 1;
 }
 

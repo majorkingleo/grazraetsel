@@ -11,7 +11,7 @@ PDF="${1:-}"
 
 export XDG_RUNTIME_DIR="$RUN" WAYLAND_DISPLAY=wayland-1
 export SWAYSOCK=$(ls "$RUN"/sway-ipc.*.sock | head -1)
-export WINEPREFIX="$PREFIX" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml"
+export WINEPREFIX="$PREFIX" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
 unset DISPLAY
 
 for theme in breeze dark classic breeze-dark breeze-dark-layan bonafides-dark; do

@@ -21,14 +21,17 @@ scripts/build-mupdf-mingw.sh   cross-compile MuPDF -> static libs
 scripts/build-win32.sh         build both exes + copy FOX runtime DLLs
 scripts/build-mupdf-linux.sh   native MuPDF -> static libs
 scripts/build-linux-wayland.sh native GUI + pdfrip against FOX 2 Wayland
-scripts/make-windows-icon.sh   SVG -> multi-size .ico for the exe resource
+scripts/make-desktop-icons.sh  SVG -> multi-size .ico and 256 px .png
+src/desktopicon.{h,cpp}       desktop/start menu entries: .lnk, .desktop
 resources/grazraetsel.rc       Win32 icon resource (windres in the build)
 scripts/wine-gui-smoke.sh      headless sway + Wine smoke test + screenshot
 resources/screenshot-gui.png   screenshot of the running app
 ```
 
 Build output (`build-win32/`): `grazraetsel.exe`, `pdfrip.exe`, `libFOX-2.0.dll`,
-`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`.
+`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`, plus
+`Uhrturm_Graz.ico` for the shortcuts. `build-native/` carries the matching
+`Uhrturm_Graz.png`.
 
 ## Constants (from `bin/crop_riddle.py`)
 
@@ -126,6 +129,28 @@ Verified on this host (FOX 2 Wayland, headless weston):
 - `build-native/grazraetsel "sample_data/29. November 2026.pdf"
   --quit-after-ms 2500` in headless weston dumps a frame with the preview,
   the crop fields and Breeze Light applied (screenshot seen, not committed).
+
+## Desktop and start menu entries
+
+File > Create Desktop Icon and File > Create Start Menu Entry call
+`src/desktopicon.cpp`. Windows writes a `.lnk` with `IShellLinkW` +
+`IPersistFile::Save` into `FOLDERID_Desktop` / `FOLDERID_Programs`; Linux writes
+the same `.desktop` body into `xdg-user-dir DESKTOP` (mode 0755, gio
+`metadata::trusted`) or `$XDG_DATA_HOME/applications` (mode 0644).
+
+The icon is looked up next to the executable: `Uhrturm_Graz.ico` on Windows
+(falling back to the exe's embedded resource), `Uhrturm_Graz.png` on Linux. Both
+build scripts copy the file into their output directory, which is what makes a
+zipped `build-win32/` or `build-native/` work as a binary distribution. The
+launcher gets `Exec="<absolute exe>" %f`, so dropping a PDF onto it opens that
+file.
+
+Verified end to end: native GUI under headless sway with `wlxinject` created
+`~/Desktop/GRAZWORTRÄTSEL-Ripper.desktop` (0755) and
+`~/.local/share/applications/GRAZWORTRÄTSEL-Ripper.desktop` (0644), both passing
+`desktop-file-validate`; the Win32 build under Wine (fresh prefix, `.ico` next
+to the exe) created both `.lnk` files with the right working directory, icon
+path and icon index.
 
 ## Verification
 

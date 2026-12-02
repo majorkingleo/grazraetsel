@@ -162,12 +162,15 @@ echo "== console driver =="
 echo "== GUI =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -o "$OUT/grazraetsel" \
   "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
-  "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" \
+  "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" "$ROOT/src/desktopicon.cpp" \
   -L "$FOX_LIBDIR" -lFOX-2.0 \
   "${MUPDF_LIBS[@]}" "${FOX_PLATFORM_LIBS[@]}" \
   -Wl,-rpath,'$ORIGIN'
 
-echo "== FOX runtime library =="
+echo "== runtime files =="
+# The launcher written by "Create Desktop Icon" points at this icon; keep it
+# next to the executable so the zipped build directory stays self-contained.
+cp -f "$ROOT/resources/icons/Uhrturm_Graz.png" "$OUT/"
 cp -a "$FOX_LIBDIR"/libFOX-2.0.so* "$OUT/"
 
 echo "== done =="

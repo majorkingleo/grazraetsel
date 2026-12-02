@@ -24,11 +24,13 @@ rasterises it at run time for the title bar, the task bar and the About box;
 that scaling is a technical reproduction, not a change to the artwork.
 
 `Uhrturm_Graz.ico` is the same drawing rasterised and centred on a transparent
-square canvas. It is linked into `grazraetsel.exe` through
+square canvas, and `Uhrturm_Graz.png` is the same raster at 256 px for the
+Linux `.desktop` launchers written by File > Create Desktop Icon / Create Start
+Menu Entry. The .ico is linked into `grazraetsel.exe` through
 `resources/grazraetsel.rc` (windres), so Explorer and shortcuts show it; the
 file itself can also be picked in a shortcut's Properties, Change Icon. It is
 not stretched: the tower keeps its aspect ratio and gets a 6 % margin.
-Regenerate it with `scripts/make-windows-icon.sh`.
+Regenerate both with `scripts/make-desktop-icons.sh`.
 
 ## ShareAlike
 

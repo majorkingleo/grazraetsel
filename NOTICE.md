@@ -34,9 +34,11 @@ Licence: Creative Commons Attribution–ShareAlike 4.0 International
 
 The SVG is embedded unchanged in `src/appicon.cpp` and rasterised at run time.
 `resources/icons/Uhrturm_Graz.ico` is the raster form of the same drawing (16
-to 256 px, transparent background) for Windows shortcuts. It is embedded into
-`grazraetsel.exe` as a Win32 icon resource (`resources/grazraetsel.rc`), so
-Explorer, the start menu and defaults shortcuts show it. The full
+to 256 px, transparent background) for Windows shortcuts, and
+`Uhrturm_Graz.png` is the 256 px form for the Linux launcher. The .ico is
+embedded into `grazraetsel.exe` as a Win32 icon resource
+(`resources/grazraetsel.rc`), so Explorer, the start menu and default shortcuts
+show it. The full
 attribution, the note about changes and the ShareAlike statement are in
 `resources/icons/Uhrturm_Graz.LICENSE.md`; the original file is
 `resources/icons/Uhrturm_Graz.svg`.

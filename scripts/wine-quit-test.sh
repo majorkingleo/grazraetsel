@@ -14,7 +14,7 @@ export XDG_RUNTIME_DIR="$RUN" WAYLAND_DISPLAY=wayland-1
 export SWAYSOCK=$(ls "$RUN"/sway-ipc.*.sock | head -1)
 export WINEPREFIX="$PREFIX"
 export WINEDEBUG="${WINEDEBUG:--all}"
-export WINEDLLOVERRIDES="mscoree,mshtml"
+export WINEDLLOVERRIDES="mscoree,mshtml="
 unset DISPLAY
 
 WINEPREFIX="$PREFIX" wineserver -k 2>/dev/null

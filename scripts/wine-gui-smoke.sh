@@ -23,7 +23,7 @@ export XDG_RUNTIME_DIR="$RUN"
 export WAYLAND_DISPLAY=wayland-1
 export WINEPREFIX="$PREFIX"
 export WINEDEBUG=-all
-export WINEDLLOVERRIDES="mscoree,mshtml"
+export WINEDLLOVERRIDES="mscoree,mshtml="
 export WLR_BACKENDS=headless
 export WLR_RENDERER=pixman
 export WLR_LIBINPUT_NO_DEVICES=1

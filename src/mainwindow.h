@@ -34,6 +34,8 @@ public:
     ID_THEME_BREEZE_DARK,
     ID_THEME_BREEZE_DARK_LAYAN,
     ID_THEME_BONAFIDES_DARK,
+    ID_CREATE_DESKTOP,
+    ID_CREATE_START_MENU,
     ID_QUIT,
     ID_RERENDER,
     ID_LAST
@@ -58,6 +60,8 @@ public:
   long onRerender(FXObject*, FXSelector, void*);
 
   long onQuit(FXObject*, FXSelector, void*);
+  long onCreateDesktopIcon(FXObject*, FXSelector, void*);
+  long onCreateStartMenuEntry(FXObject*, FXSelector, void*);
   long onTheme(FXObject*, FXSelector, void*);
 
   long onDNDEnter(FXObject*, FXSelector, void*);
@@ -77,6 +81,7 @@ protected:
   void updateStatus(const FXString& text);
   void syncSourceSize();
   void applyTheme(FXTheme* theme) override;
+  long createEntry(bool startMenu);
   CropBox currentBox() const;
   FXString currentOutputName() const;
 

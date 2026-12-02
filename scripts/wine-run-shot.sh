@@ -7,7 +7,7 @@ RUN="$ROOT/tmp/sway-wine"
 export XDG_RUNTIME_DIR="$RUN" WAYLAND_DISPLAY=wayland-1
 export SWAYSOCK=$(ls "$RUN"/sway-ipc.*.sock | head -1)
 export WINEDEBUG=-all
-export WINEDLLOVERRIDES="mscoree,mshtml"
+export WINEDLLOVERRIDES="mscoree,mshtml="
 unset DISPLAY
 
 window_up() { swaymsg -t get_tree | grep -q 'GRAZWORTR'; }
