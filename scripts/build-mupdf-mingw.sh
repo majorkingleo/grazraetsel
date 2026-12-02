@@ -13,6 +13,13 @@
 #
 # The MuPDF source is downloaded into extern/mupdf when it is missing.
 #
+# The library is built with -DTOFU_CJK_EXT -DTOFU_NOTO -DTOFU_SIL: the Base 14
+# PDF fonts and DroidSansFallback stay, the per-language CJK set, the Noto
+# script fonts and Charis SIL are dropped. That removes about 32 MB of fallback
+# fonts per binary. Only PDFs that reference non-embedded exotic fonts are
+# affected; grazer.at embeds its fonts. Changing these flags needs --clean: ar
+# keeps members that are no longer in the object list.
+#
 # Options:
 #   --clean   delete the output directory first
 #   --jobs=N  parallel jobs (default: all cores)
@@ -24,12 +31,15 @@ SRC="$ROOT/extern/mupdf"
 OUT_REL="build/mingw"
 OUT_ABS="$SRC/$OUT_REL"
 JOBS=$(nproc 2>/dev/null || echo 4)
+# Environment, not a make argument: a command line CFLAGS= replaces
+# the Makefile's CFLAGS += -O2 -DNDEBUG lines.
+MUPDF_CFLAGS="${CFLAGS-} -DTOFU_CJK_EXT -DTOFU_NOTO -DTOFU_SIL"
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --clean) rm -rf "$OUT_ABS"; shift ;;
     --jobs=*) JOBS="${1#--jobs=}"; shift ;;
-    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -49,6 +59,7 @@ echo "==============================================================="
 # system's libraries out of it: every USE_SYSTEM_* default already points at
 # the bundled copy, and the unused engines are simply not compiled.
 #
+#   CFLAGS          -DTOFU_CJK_EXT -DTOFU_NOTO -DTOFU_SIL, see the header
 #   threading=no    no pthread dependency on the target
 #   mujs=no         no JavaScript engine (not needed to crop pages)
 #   html=no         no HTML/EPUB/FB2/Office engines (drops harfbuzz, gumbo,
@@ -60,7 +71,7 @@ echo "==============================================================="
 # (_M_X64/_M_AMD64), which makes MuPDF enable its SSE4.1 deskewer. That code
 # needs -msse4.1 and is only used for OCR deskewing, so the portable C core is
 # used instead and the library keeps a plain SSE2 baseline.
-make -C "$SRC" -j"$JOBS" \
+CFLAGS="$MUPDF_CFLAGS" make -C "$SRC" -j"$JOBS" \
   OS=mingw32 \
   OUT="$OUT_REL" \
   build=release \

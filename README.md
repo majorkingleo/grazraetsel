@@ -132,6 +132,17 @@ without building. Options are `--clean`, `--debug`, `--deps`, `--check` and
 `--run`; `FOX_BUILD_DIR` and `MUPDF_BUILD_DIR` override the dependency
 locations.
 
+### Binary size
+
+The MuPDF libraries are built with `-DTOFU_CJK_EXT -DTOFU_NOTO -DTOFU_SIL`
+(see the headers of `scripts/build-mupdf-*.sh`): the Base 14 PDF fonts and
+DroidSansFallback stay, the per-language CJK fonts, the Noto script fonts and
+Charis SIL are skipped. That takes each executable from about 40 MB to about
+10 MB. Only PDFs that reference non-embedded exotic fonts are affected (they
+render with fallback glyphs); grazer.at embeds its fonts. Changing the flags
+needs `--clean`, because `ar` keeps members that are no longer in the object
+list.
+
 ## Releasing (Windows)
 
 ```bash

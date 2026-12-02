@@ -64,8 +64,13 @@ scripts/build-mupdf-mingw.sh          # --clean to start over
 ```
 
 Produces `extern/mupdf/build/mingw/libmupdf.a` and `libmupdf-third.a`
-(409 + 172 objects). Everything MuPDF needs is bundled, so there are no DLL
-dependencies on the target.
+(243 + 172 objects). Everything MuPDF needs is bundled, so there are no DLL
+dependencies on the target. Both platforms build with
+`-DTOFU_CJK_EXT -DTOFU_NOTO -DTOFU_SIL`: Base 14 and DroidSansFallback stay,
+the per-language CJK set, Noto and Charis SIL are skipped. The embedded font
+blobs were 35.9 MB of the old 39.9 MB exe; the executables are now about
+10.3 MB and the sample output is byte-identical. Changing the flags requires
+`--clean` (ar keeps stale members).
 
 `OUT=build/mingw` keeps these apart from the native build in `build/release`.
 
