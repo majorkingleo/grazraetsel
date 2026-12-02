@@ -48,6 +48,18 @@ Defaults come from `bin/crop_riddle.py`:
 MuPDF is linked statically. Copy the whole directory to the Windows machine
 and run `grazraetsel.exe`.
 
+`scripts/build-linux-wayland.sh` produces the native Linux build in
+`build-native/`:
+
+| File | Purpose |
+| --- | --- |
+| `grazraetsel` | the GUI, on FOX 2's **Wayland** platform |
+| `pdfrip` | console driver, same as on Windows |
+| `libFOX-2.0.so*` | FOX 2 runtime (LGPL); found through `$ORIGIN` in the rpath |
+
+MuPDF is linked statically here as well. The directory is relocatable within
+a machine; "Open in viewer" hands the PDF to `xdg-open`.
+
 ## Command line
 
 ```
@@ -90,6 +102,27 @@ scripts/build-win32.sh
 Requirements: `x86_64-w64-mingw32-g++`, plus `curl`, `tar` and the usual
 build tools. Ghostscript and Poppler are only used to verify the output, never
 shipped.
+
+### Native Linux (Wayland)
+
+The same sources build against FOX 2's Wayland platform. The dependencies are
+vendored and built once, in place:
+
+```bash
+scripts/build-mupdf-linux.sh                                       # static MuPDF
+extern/fox-toolkit-phase2/scripts/build-fox2-wayland.sh --release  # FOX 2 Wayland
+scripts/build-linux-wayland.sh                                     # the application
+```
+
+`scripts/build-linux-wayland.sh --deps` runs the first two only when their
+output is missing.
+
+Requirements: `g++`, CMake, Ninja, `wayland-client` and `xkbcommon`
+development files, `wayland-protocols`, `wayland-scanner`, and XKB data
+(`xkeyboard-config`). `scripts/build-linux-wayland.sh --check` verifies them
+without building. Options are `--clean`, `--debug`, `--deps`, `--check` and
+`--run`; `FOX_BUILD_DIR` and `MUPDF_BUILD_DIR` override the dependency
+locations.
 
 ## Testing under Wine
 

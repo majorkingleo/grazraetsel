@@ -19,6 +19,8 @@ src/mainwindow.{h,cpp}     FOX 2 GUI
 src/main.cpp               FXApp bootstrap, built-in classic theme
 scripts/build-mupdf-mingw.sh   cross-compile MuPDF -> static libs
 scripts/build-win32.sh         build both exes + copy FOX runtime DLLs
+scripts/build-mupdf-linux.sh   native MuPDF -> static libs
+scripts/build-linux-wayland.sh native GUI + pdfrip against FOX 2 Wayland
 scripts/wine-gui-smoke.sh      headless sway + Wine smoke test + screenshot
 resources/screenshot-gui.png   screenshot of the running app
 ```
@@ -94,6 +96,34 @@ scripts/build-win32.sh
 
 Links `-static-libgcc -static-libstdc++`, so the exes need only the FOX DLL
 (plus the MinGW runtime DLLs that FOX itself pulls in) on the target.
+
+### 5. Native Linux (Wayland)
+
+```bash
+scripts/build-mupdf-linux.sh                                  # build/linux/*.a
+extern/fox-toolkit-phase2/scripts/build-fox2-wayland.sh --release
+scripts/build-linux-wayland.sh                                # build-native/
+```
+
+`build-linux-wayland.sh --deps` builds the two missing dependencies itself,
+`--check` verifies the toolchain, `--clean` starts over. The platform libraries
+come from the build's `fox-config` (which FOX writes without the executable
+bit, so the script calls it through `sh`). `libFOX-2.0.so*` is copied next to
+the binaries and found through `-Wl,-rpath,'$ORIGIN'`, so `build-native/` can
+be moved as a whole.
+
+The only source seam is "Open in viewer": `shellOpen()` now runs `xdg-open`
+in a double fork on non-Win32 (the Windows branch keeps `ShellExecuteW`). The
+crash handler in `diag.cpp` already had `#ifdef WIN32` around everything
+Win32-specific and prints to stderr otherwise.
+
+Verified on this host (FOX 2 Wayland, headless weston):
+
+- `build-native/pdfrip … --find --out` produces the same page geometry as
+  the Win32 build (606.616 × 819.214 pt, page 46).
+- `build-native/grazraetsel "sample_data/29. November 2026.pdf"
+  --quit-after-ms 2500` in headless weston dumps a frame with the preview,
+  the crop fields and Breeze Light applied (screenshot seen, not committed).
 
 ## Verification
 

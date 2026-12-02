@@ -20,6 +20,10 @@
 #endif
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <cerrno>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 FXDEFMAP(MainWindow) MainWindowMap[] = {
@@ -83,12 +87,30 @@ static bool shellOpen(const FXString& path) {
   return (INT_PTR)result > 32;
 }
 #else
+/// Hand a file to the default application (xdg-open, freedesktop.org).
+/// Double fork: xdg-open may take a while, and the GUI must neither wait for
+/// it nor keep a zombie around.
+static bool shellOpen(const FXString& path) {
+  const pid_t pid = fork();
+  if (pid < 0) return false;
+  if (pid == 0) {
+    setsid();
+    if (fork() != 0) _exit(0);  // the intermediate child returns at once
+    execlp("xdg-open", "xdg-open", path.text(), (char*)nullptr);
+    _exit(127);
+  }
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno != EINTR) return false;
+  }
+  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 static FXString formatPoints(double v) {
   char buf[64];
   std::snprintf(buf, sizeof(buf), "%.1f", v);
   return FXString(buf);
 }
-static bool shellOpen(const FXString&) { return false; }
 #endif
 
 

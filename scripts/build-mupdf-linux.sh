@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+#
+# Build MuPDF natively for Linux into static libraries.
+#
+# The result is what the native GUI links against:
+#
+#   extern/mupdf/build/linux/libmupdf.a
+#   extern/mupdf/build/linux/libmupdf-third.a
+#
+# MuPDF bundles its third-party code (freetype, libjpeg, openjpeg, jbig2dec,
+# zlib, lcms2, brotli), so the produced libraries pull in nothing from the
+# host system.
+#
+# Options:
+#   --clean   delete the output directory first
+#   --jobs=N  parallel jobs (default: all cores)
+#
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+SRC="$ROOT/extern/mupdf"
+OUT_REL="build/linux"
+OUT_ABS="$SRC/$OUT_REL"
+JOBS=$(nproc 2>/dev/null || echo 4)
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --clean) rm -rf "$OUT_ABS"; shift ;;
+    --jobs=*) JOBS="${1#--jobs=}"; shift ;;
+    -h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+[ -f "$SRC/Makefile" ] || { echo "missing MuPDF source at $SRC" >&2; exit 1; }
+command -v gcc >/dev/null || { echo "gcc not found on PATH" >&2; exit 1; }
+
+echo "== MuPDF native build ========================================="
+echo "source : $SRC"
+echo "output : $OUT_ABS"
+echo "jobs   : $JOBS"
+echo "==============================================================="
+
+# Same feature switches as the MinGW cross build: keep the library small and
+# keep the host system's libraries out of it.
+#
+#   threading=no    no pthread dependency in the library
+#   mujs=no         no JavaScript engine (not needed to crop pages)
+#   html=no         no HTML/EPUB/FB2/Office engines (drops harfbuzz, gumbo,
+#                   cmark-gfm)
+#   extract=no      no DOCX/HTML export
+#   HAVE_LIBCRYPTO=no  no OpenSSL
+#   HAVE_X11/GLUT=no   no display dependencies (the GUI is FOX's job)
+#
+make -C "$SRC" -j"$JOBS" \
+  OUT="$OUT_REL" \
+  build=release \
+  threading=no \
+  HAVE_PTHREAD=no \
+  HAVE_X11=no \
+  HAVE_GLUT=no \
+  HAVE_LIBCRYPTO=no \
+  mujs=no \
+  html=no \
+  extract=no \
+  libs
+
+for lib in libmupdf.a libmupdf-third.a; do
+  [ -f "$OUT_ABS/$lib" ] || { echo "missing $OUT_ABS/$lib" >&2; exit 1; }
+  printf '%s: %s objects\n' "$lib" "$(ar t "$OUT_ABS/$lib" | wc -l)"
+done
+
+echo "== MuPDF native build done ===================================="
