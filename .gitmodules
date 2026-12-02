@@ -1,0 +1,3 @@
+[submodule "extern/fox-toolkit-phase2"]
+	path = extern/fox-toolkit-phase2
+	url = https://github.com/majorkingleo/fox-toolkit-phase2.git

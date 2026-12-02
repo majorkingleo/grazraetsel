@@ -6,7 +6,6 @@
 
 # Vendored dependencies (built in place, never committed)
 /extern/mupdf/
-/extern/fox-toolkit-phase2/
 
 # Test fixtures (the grazer.at epaper issues are not part of the repo)
 /sample_data/
