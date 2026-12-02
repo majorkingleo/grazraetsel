@@ -132,6 +132,33 @@ without building. Options are `--clean`, `--debug`, `--deps`, `--check` and
 `--run`; `FOX_BUILD_DIR` and `MUPDF_BUILD_DIR` override the dependency
 locations.
 
+## Releasing (Windows)
+
+```bash
+scripts/release.sh --win-only --skip-test
+```
+
+The script refuses a dirty working tree, initializes nothing by itself but
+stops with the right command if the FOX submodule is missing, and warns when
+`VERSION.txt` has no matching `vX.Y.Z` tag. It then builds with
+`scripts/build-win32.sh`, runs the Wine smoke test unless `--skip-test`, and
+packages
+
+```
+dist/grazraetsel-<version>-win64/
+  grazraetsel.exe, pdfrip.exe, libFOX-2.0.dll,
+  libgcc_s_seh-1.dll, libstdc++-6.dll, libwinpthread-1.dll,
+  Uhrturm_Graz.ico, README.md, LICENSE, NOTICE.md, VERSION.txt
+dist/grazraetsel-<version>-win64.zip
+dist/grazraetsel-<version>-win64.zip.sha256
+```
+
+The staged executables and the FOX DLL are stripped (the DLL keeps
+debug info from FOX's CMake build otherwise). Linux packaging is still open (TODO): it
+needs a `.tar.gz` that keeps the `libFOX-2.0.so` symlink chain, the executable
+bits and `Uhrturm_Graz.png`. MuPDF is AGPL-3.0, so publish the corresponding
+source (or a written offer) with the binaries.
+
 ## Testing under Wine
 
 `scripts/wine-gui-smoke.sh` starts a private headless sway (Wayland +

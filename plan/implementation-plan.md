@@ -20,6 +20,7 @@ src/main.cpp               FXApp bootstrap, built-in classic theme
 VERSION.txt                    application version, shown in Help > About
 scripts/gen-version.sh         VERSION.txt + commit id/date -> build/version.h
 scripts/fetch-mupdf.sh         download the MuPDF source when it is missing
+scripts/release.sh             Windows release archive (stripped) into dist/
 scripts/build-mupdf-mingw.sh   cross-compile MuPDF -> static libs
 scripts/build-win32.sh         build both exes + copy FOX runtime DLLs
 scripts/build-mupdf-linux.sh   native MuPDF -> static libs (fetches source)

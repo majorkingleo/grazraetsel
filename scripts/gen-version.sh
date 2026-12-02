@@ -3,6 +3,7 @@
 # Generate the version header from VERSION.txt and the git checkout.
 #
 #   scripts/gen-version.sh build-native/version.h
+#   scripts/gen-version.sh --print            # the bare version, validated
 #
 # VERSION.txt holds MAJOR.MINOR.PATCH; blank lines and # comments are ignored.
 # The short commit id and the committer date are baked into the header so the
@@ -13,9 +14,22 @@
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-OUT="${1:-}"
-if [ -z "$OUT" ]; then
-  echo "usage: $(basename "$0") OUTPUT" >&2
+
+mode=write
+OUT=
+if [ $# -gt 0 ]; then
+  case "$1" in
+    --print) mode=print; shift ;;
+    -h|--help) sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) OUT=$1; shift ;;
+  esac
+fi
+if [ "$mode" = write ] && [ -z "$OUT" ]; then
+  echo "usage: $(basename "$0") OUTPUT | --print" >&2
+  exit 2
+fi
+if [ $# -gt 0 ]; then
+  echo "error: unexpected argument '$1'" >&2
   exit 2
 fi
 
@@ -37,6 +51,10 @@ for part in "$major" "$minor" "$patch"; do
     exit 1
   fi
 done
+if [ "$mode" = print ]; then
+  echo "$VERSION"
+  exit 0
+fi
 
 commit=unknown
 date=unknown

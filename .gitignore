@@ -3,6 +3,7 @@
 /build-native/
 /build-logs/
 /tmp/
+/dist/
 
 # Vendored dependencies (built in place, never committed)
 /extern/mupdf/
