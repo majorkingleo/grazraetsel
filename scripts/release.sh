@@ -112,7 +112,7 @@ for f in grazraetsel.exe pdfrip.exe \
   [ -f "$OUT/$f" ] || { echo "error: missing $OUT/$f" >&2; exit 1; }
   cp -f "$OUT/$f" "$STAGE/"
 done
-for f in README.md LICENSE NOTICE.md VERSION.txt; do
+for f in README.md LICENCE.txt NOTICE.md VERSION.txt; do
   cp -f "$ROOT/$f" "$STAGE/"
 done
 

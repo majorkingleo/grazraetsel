@@ -159,7 +159,7 @@ packages
 dist/grazraetsel-<version>-win64/
   grazraetsel.exe, pdfrip.exe, libFOX-2.0.dll,
   libgcc_s_seh-1.dll, libstdc++-6.dll, libwinpthread-1.dll,
-  Uhrturm_Graz.ico, README.md, LICENSE, NOTICE.md, VERSION.txt
+  Uhrturm_Graz.ico, README.md, LICENCE.txt, NOTICE.md, VERSION.txt
 dist/grazraetsel-<version>-win64.zip
 dist/grazraetsel-<version>-win64.zip.sha256
 ```
@@ -211,7 +211,7 @@ plan/                   design notes and the as-built implementation record
 ## Licence
 
 The application source is licensed under the **BSD 3-Clause License**; see
-`LICENSE`. Bundled components have their own terms, documented in
+`LICENCE.txt`. Bundled components have their own terms, documented in
 `NOTICE.md`:
 
 - **MuPDF 1.28** — AGPL-3.0 (or commercial). Distributing binaries under the
