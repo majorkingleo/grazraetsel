@@ -23,6 +23,12 @@ The file is stored here unchanged and embedded into the binary unchanged. FOX
 rasterises it at run time for the title bar, the task bar and the About box;
 that scaling is a technical reproduction, not a change to the artwork.
 
+`Uhrturm_Graz.ico` is the same drawing rasterised and centred on a transparent
+square canvas, for a Windows desktop or start menu shortcut (right click the
+shortcut, Properties, Change Icon). It is not stretched: the tower keeps its
+aspect ratio and gets a 6 % margin. Regenerate it with
+`scripts/make-windows-icon.sh`.
+
 ## ShareAlike
 
 CC BY-SA 4.0 requires derivative works of the *icon* to be distributed under the

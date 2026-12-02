@@ -33,8 +33,10 @@ Licence: Creative Commons Attribution–ShareAlike 4.0 International
 (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/legalcode
 
 The SVG is embedded unchanged in `src/appicon.cpp` and rasterised at run time.
-The full attribution, the note about changes and the ShareAlike statement are
-in `resources/icons/Uhrturm_Graz.LICENSE.md`; the original file is
+`resources/icons/Uhrturm_Graz.ico` is the raster form of the same drawing (16
+to 256 px, transparent background) for Windows shortcuts. The full
+attribution, the note about changes and the ShareAlike statement are in
+`resources/icons/Uhrturm_Graz.LICENSE.md`; the original file is
 `resources/icons/Uhrturm_Graz.svg`.
 
 ## MinGW-w64 runtime (Windows build only)
