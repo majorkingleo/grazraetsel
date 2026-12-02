@@ -17,9 +17,10 @@ src/pdfengine.{h,cpp}      MuPDF wrapper: open, page count, keyword search,
 src/pdfrip.cpp             console driver (verification, scripting)
 src/mainwindow.{h,cpp}     FOX 2 GUI
 src/main.cpp               FXApp bootstrap, built-in classic theme
+scripts/fetch-mupdf.sh         download the MuPDF source when it is missing
 scripts/build-mupdf-mingw.sh   cross-compile MuPDF -> static libs
 scripts/build-win32.sh         build both exes + copy FOX runtime DLLs
-scripts/build-mupdf-linux.sh   native MuPDF -> static libs
+scripts/build-mupdf-linux.sh   native MuPDF -> static libs (fetches source)
 scripts/build-linux-wayland.sh native GUI + pdfrip against FOX 2 Wayland
 scripts/make-desktop-icons.sh  SVG -> multi-size .ico and 256 px .png
 src/desktopicon.{h,cpp}       desktop/start menu entries: .lnk, .desktop
@@ -46,15 +47,12 @@ keyword   "RAZWORT"  (the PDF text has a real Ä, so never search the ASCII form
 
 ### 1. MuPDF source
 
-The GitHub tag tarball has **no** `thirdparty/` sources (they are submodules),
-so take the official release tarball:
-
-```bash
-cd extern && rm -rf mupdf && mkdir mupdf
-curl -fsSL -o mupdf.tgz \
-  https://mupdf.com/downloads/archive/mupdf-1.28.6-source.tar.gz
-tar xzf mupdf.tgz --strip-components=1 -C mupdf && rm mupdf.tgz
-```
+`scripts/fetch-mupdf.sh` downloads the official release tarball into
+`extern/mupdf` when it is missing; both MuPDF build scripts call it, so a fresh
+clone needs no manual step. The GitHub tag tarball is not used: it has **no**
+`thirdparty/` sources (they are submodules), and the fetcher rejects an archive
+without them. `--force` replaces an existing tree, `MUPDF_VERSION` /
+`MUPDF_URL` select another release.
 
 ### 2. MuPDF for Windows
 

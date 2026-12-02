@@ -11,6 +11,8 @@
 # zlib, lcms2, brotli), so the produced libraries pull in nothing from the
 # host system.
 #
+# The MuPDF source is downloaded into extern/mupdf when it is missing.
+#
 # Options:
 #   --clean   delete the output directory first
 #   --jobs=N  parallel jobs (default: all cores)
@@ -27,11 +29,12 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --clean) rm -rf "$OUT_ABS"; shift ;;
     --jobs=*) JOBS="${1#--jobs=}"; shift ;;
-    -h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
+"$ROOT/scripts/fetch-mupdf.sh"
 [ -f "$SRC/Makefile" ] || { echo "missing MuPDF source at $SRC" >&2; exit 1; }
 command -v gcc >/dev/null || { echo "gcc not found on PATH" >&2; exit 1; }
 

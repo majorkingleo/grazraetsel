@@ -92,26 +92,24 @@ Cross-compiled from Linux with MinGW-w64. Two vendored dependencies are built
 once, in place and never committed (see `.gitignore`):
 
 ```bash
-# 1. MuPDF source (the GitHub tag tarball lacks thirdparty/)
-cd extern && rm -rf mupdf && mkdir mupdf
-curl -fsSL -o mupdf.tgz \
-  https://mupdf.com/downloads/archive/mupdf-1.28.6-source.tar.gz
-tar xzf mupdf.tgz --strip-components=1 -C mupdf && rm mupdf.tgz
-cd ..
-
-# 2. MuPDF for Windows, statically
+# 1. MuPDF for Windows, statically; the source tarball is downloaded into
+#    extern/mupdf automatically when it is missing
 scripts/build-mupdf-mingw.sh
 
-# 3. FOX 2 DLL + import library
+# 2. FOX 2 DLL + import library
 extern/fox-toolkit-phase2/scripts/build-fox2-mingw-cross.sh --cmake --release
 
-# 4. The application
+# 3. The application
 scripts/build-win32.sh
 ```
 
-Requirements: `x86_64-w64-mingw32-g++`, plus `curl`, `tar` and the usual
-build tools. Ghostscript and Poppler are only used to verify the output, never
-shipped.
+`scripts/fetch-mupdf.sh` does the download on its own (`--force` replaces an
+existing tree, `MUPDF_VERSION`/`MUPDF_URL` pick another release). It is called
+by both MuPDF build scripts; no manual `curl` step is needed.
+
+Requirements: `x86_64-w64-mingw32-g++`, plus `curl` or `wget`, `tar` and the
+usual build tools. Ghostscript and Poppler are only used to verify the output,
+never shipped.
 
 ### Native Linux (Wayland)
 
@@ -119,7 +117,7 @@ The same sources build against FOX 2's Wayland platform. The dependencies are
 vendored and built once, in place:
 
 ```bash
-scripts/build-mupdf-linux.sh                                       # static MuPDF
+scripts/build-mupdf-linux.sh          # static MuPDF, downloads the source
 extern/fox-toolkit-phase2/scripts/build-fox2-wayland.sh --release  # FOX 2 Wayland
 scripts/build-linux-wayland.sh                                     # the application
 ```
