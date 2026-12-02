@@ -656,9 +656,16 @@ long MainWindow::onOpenViewer(FXObject*, FXSelector, void*) {
     return 1;
   }
 
+  // A fresh file name on every click. Reusing "grazraetsel-p%d.pdf" failed on
+  // the second click: the previous export is still open in the viewer, and
+  // Windows (and Wine) refuse to delete a file another process holds without
+  // FILE_SHARE_DELETE. MuPDF then reports
+  // "cannot remove file ...: Permission denied" before it even writes.
+  static FXint serial = 0;
   const FXString path =
       FXSystem::getTempDirectory() + PATHSEPSTRING +
-      FXString::value("grazraetsel-p%d.pdf", pageSpinner->getValue());
+      FXString::value("grazraetsel-p%d-%d-%d.pdf", pageSpinner->getValue(),
+                      FXProcess::current(), ++serial);
 
   getApp()->beginWaitCursor();
   std::string err;
