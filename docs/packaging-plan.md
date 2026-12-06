@@ -95,8 +95,10 @@ link can. `GRZ_DEPS=auto` therefore runs
 `check_cxx_source_compiles()` against the found MuPDF (the probe creates and
 drops a `fz_context`, so the real symbols have to resolve) and falls back to
 the vendored archives with a warning when the probe fails; `GRZ_DEPS=system`
-makes the same condition a fatal error. The probe result is cached, so a
-repaired package needs `-UGRZ_MUPDF_LINKS`.
+makes the same condition a fatal error. The probe is re-run on every configure
+instead of being cached, because its answer belongs to one particular library:
+a repaired package, or a switch to the vendored archives, would otherwise keep
+the old verdict.
 
 ## 3. Dependency pruning (D2)
 
@@ -140,7 +142,7 @@ pdfrip             libstdc++ libm libgcc_s libc            (MuPDF is static)
 `libpng` is not needed: FOX reads PNG itself through zlib. Anything else — in
 particular `libjxl`, `libtiff`, `libwebp`, `libGL*`, `libEGL`,
 `libwayland-egl` — is a regression, and `scripts/check-deps.sh` fails the
-build for it (it runs at the end of `scripts/build-linux-wayland.sh`).
+build for it (it runs at the end of `scripts/build-linux.sh`).
 
 ## 4. Two platform variants + dispatcher (D3)
 
@@ -377,23 +379,25 @@ not change the app's own BSD-3 source licence.
 - [x] verified with `XDG_CACHE_HOME`/`XDG_STATE_HOME` set to a scratch dir (dirs created `0700`), with them unset (→ `~/.cache`, `~/.local/state`), with a relative value (→ ignored, spec-conformant) and with `$HOME` unset (→ empty, callers fall back to the temp directory); `pruneExports()` checked against old/fresh/foreign files and against a missing and an unreadable directory
 - [x] GUI started on headless sway writes `$XDG_STATE_HOME/grazraetsel/grazraetsel.log`, nothing in `/tmp`
 - [ ] "Open in viewer" clicked once against a real PDF (needs `sample_data/`, which is not in the repository) and a file left open in the viewer
-- [x] `scripts/build-linux-wayland.sh` and `scripts/build-win32.sh` still build (Win32 must not compile `paths.cpp`)
-- [x] `scripts/build-linux-wayland.sh` is a thin wrapper around CMake (`--install [PREFIX]` added); `README.md` build and install sections updated
+- [x] `scripts/build-linux.sh` and `scripts/build-win32.sh` still build (Win32 must not compile `paths.cpp`)
+- [x] `scripts/build-linux.sh` is a thin wrapper around CMake (`--install [PREFIX]` added); `README.md` build and install sections updated
 - [x] `./install.sh` with `--local` (`~/.local`), `--system` (`/usr/local`, sudo for the copy step only), `--prefix DIR`, `--deps`, `--clean`, `--debug`, `--no-build`, `--dry-run` and `--help`; verified by a real `--local` and `--prefix` install plus dry runs of every target
 - [x] `GRZ_DEPS=auto` prefers a usable system MuPDF and refuses one that does not link (verified both ways on this host)
 
 **P2 — dependency pruning**
 - [x] `scripts/build-fox2.sh` owns the option set (`--platform wayland|x11`, `--clean`, `--debug`, `--check`); the FOX submodule stays untouched, CMake consumes its build tree
-- [x] `scripts/check-deps.sh` gates the direct dependency list, runs at the end of `scripts/build-linux-wayland.sh`, and was verified to fail on the unpruned build (12 violations) and on a foreign binary (`/usr/bin/kate`)
+- [x] `scripts/check-deps.sh` gates the direct dependency list, runs at the end of `scripts/build-linux.sh`, and was verified to fail on the unpruned build (12 violations) and on a foreign binary (`/usr/bin/kate`)
 - [x] `libFOX-2.0.so` 25,346,224 → 4,753,440 bytes; `libjxl`, `libtiff`, `libwebp`, `libhwy`, `libbrotli*`, `libdeflate`, `libjbig`, `libzstd`, `libGL`, `libEGL`, `libwayland-egl` gone
 - [x] GUI starts on headless sway, all six theme presets apply without an `unknown theme` line, and the running process has `/usr/share/fonts/noto/NotoSans-Regular.ttf` open — fontconfig and FreeType still resolve `Sans`, so the glyph cache survived `FOX_WITH_OPENGL=OFF`
 - [x] pixel-level check on headless sway (`WLR_BACKENDS=headless`, 1280x720) with grim, for `--theme breeze` and `--theme bonafides-dark`: the window, its client-side title bar, menu bar, buttons, spin boxes, entry fields and text all render, so `FOX_WITH_OPENGL=OFF` cost nothing visible. Saved as `docs/screenshots/linux-wayland-breeze.png` and `…-bonafides-dark.png`. (`tools/build/screencopy` crashes against sway's headless output and needs `grim`/`wtype` instead; the P3 smoke script uses grim for the same reason.)
 - [x] documented in `README.md` under "Binary size"
 
 **P3 — x11 variant + dispatcher**
-- [ ] both variants built in one `cmake --build`
-- [ ] dispatcher tested: Wayland session, Xvfb-only, `GRZ_PLATFORM` override, missing-variant fallback, no session at all
-- [ ] `scripts/linux-gui-smoke.sh` (Xvfb + `tools/xinject` for X11, headless sway + `grim` for Wayland, same pattern as `scripts/wine-gui-smoke.sh`) captures a screenshot of both variants
+- [x] both variants built in one `cmake --build` (`GRZ_PLATFORMS=wayland;x11`), each linked against its own FOX tree and installed as `libexec/grazraetsel/<platform>/` with `$ORIGIN`
+- [x] launcher generated by CMake with the relative path to libexec, so the tree stays relocatable; it follows symlinks and honours `GRZ_PLATFORM=wayland|x11`
+- [x] dispatcher tested with 14 cases against stub binaries: socket only, `DISPLAY` only, both (prefers Wayland), stale `WAYLAND_DISPLAY`, neither (exit 1 with both variables named), forced platform, bogus platform, and each variant missing (falls back with a message)
+- [x] `scripts/linux-gui-smoke.sh` installs into a scratch prefix and starts the launcher on a headless sway (grim) and on an Xvfb (`tools/xlist` + ImageMagick `import`); both phases pass, screenshots in `build-logs/linux-smoke/`
+- [x] both variants verified visually: the Wayland window with FOX client-side decorations, the X11 window under Xvfb without a window manager; the launcher picked the right binary in each run
 
 **P4 — packaging**
 - [ ] `dpkg-deb -c` / `rpm -qlp` / `namcap` clean; install and launch on a clean `ubuntu:22.04` and `fedora` container

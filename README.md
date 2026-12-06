@@ -57,12 +57,13 @@ show it without any setup; `resources/icons/Uhrturm_Graz.ico` is the same icon
 at 16 to 256 px on a transparent background, for shortcut properties,
 "Change Icon" or other tools.
 
-`scripts/build-linux-wayland.sh` builds the native Linux version through
+`scripts/build-linux.sh` builds the native Linux version through
 CMake into `build/linux-cmake/`:
 
 | Target | Purpose |
 | --- | --- |
-| `grazraetsel` | the GUI, on FOX 2's **Wayland** platform |
+| `wayland/grazraetsel` | the GUI, on FOX 2's **Wayland** platform |
+| `x11/grazraetsel` | the same GUI, on FOX 2's **X11** platform |
 | `pdfrip` | console driver, same as on Windows |
 
 MuPDF is linked statically here as well, and FOX 2 comes from the vendored
@@ -70,14 +71,16 @@ build in `extern/`. The build tree is *not* the distribution: installed files
 come from the install rules, which follow the freedesktop layout:
 
 ```bash
-scripts/build-linux-wayland.sh --install            # into ~/.local
-scripts/build-linux-wayland.sh --install /usr/local # needs write access
+scripts/build-linux.sh --install            # into ~/.local
+scripts/build-linux.sh --install /usr/local # needs write access
+./install.sh --local                        # the same, plus cache refresh
 ```
 
 | Installed path | Content |
 | --- | --- |
-| `bin/grazraetsel`, `bin/pdfrip` | the programs |
-| `lib/grazraetsel/libFOX-2.0.so*` | FOX 2 runtime (LGPL), found through `$ORIGIN` in the rpath |
+| `bin/grazraetsel` | launcher: picks the variant for the session (`GRZ_PLATFORM=wayland\|x11` overrides) |
+| `libexec/grazraetsel/{wayland,x11}/grazraetsel` | the two binaries, each with the FOX 2 runtime (LGPL) beside it, found through `$ORIGIN` |
+| `bin/pdfrip` | console driver, platform independent |
 | `share/applications/grazraetsel.desktop` | menu entry, `Exec=grazraetsel %f` |
 | `share/icons/hicolor/<size>/apps/grazraetsel.png` | launcher icons, 16 to 256 px |
 | `share/doc/grazraetsel/` | README, licences, version |
@@ -149,12 +152,12 @@ The dependencies are vendored and built once, in place:
 ```bash
 scripts/build-mupdf-linux.sh   # static MuPDF, downloads the source
 scripts/build-fox2.sh          # FOX 2 Wayland, with the options below
-scripts/build-linux-wayland.sh # the application
+scripts/build-fox2.sh --platform x11
+scripts/build-linux.sh         # the application, both variants
 ```
 
-`scripts/build-linux-wayland.sh --deps` runs the first two only when their
-output is missing. The script is a thin wrapper around the CMake build; the
-long form is
+`scripts/build-linux.sh --deps` builds whichever of the three is missing.
+The script is a thin wrapper around the CMake build; the long form is
 
 ```bash
 cmake -S . -B build/linux-cmake -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -162,7 +165,9 @@ cmake --build build/linux-cmake
 cmake --install build/linux-cmake --prefix ~/.local
 ```
 
-`-DGRZ_DEPS` decides where MuPDF and FOX come from. The default `auto` uses the
+`-DGRZ_PLATFORMS` selects the FOX platforms to build (`wayland;x11` by
+default, `wayland` alone for a quick iteration). `-DGRZ_DEPS` decides where
+MuPDF and FOX come from. The default `auto` uses the
 distribution's MuPDF when one is installed **and links** — a package can be
 present and unusable, so configure compiles a two-line probe against it and
 falls back to the vendored archives with a warning. `system` turns that
@@ -173,7 +178,7 @@ for FOX. `FOX_BUILD_DIR`, `MUPDF_SRC` and `MUPDF_BUILD_DIR` point elsewhere.
 Requirements: `g++`, CMake, Ninja, `wayland-client` and `xkbcommon`
 development files, `wayland-protocols`, `wayland-scanner`, and XKB data
 (`xkeyboard-config`). The Windows build keeps the full FOX feature set until
-it is moved onto this CMake build (P8 in `docs/packaging-plan.md`). `scripts/build-linux-wayland.sh --check` verifies them
+it is moved onto this CMake build (P8 in `docs/packaging-plan.md`). `scripts/build-linux.sh --check` verifies them
 without building. Its options are `--clean`, `--debug`, `--deps`, `--check`,
 `--install [PREFIX]` and `--run`.
 
@@ -193,8 +198,9 @@ Measured on this host (2026-12-06), direct dependencies:
 
 | File | `DT_NEEDED` |
 | --- | --- |
-| `grazraetsel` | 5: `libFOX-2.0`, `libstdc++`, `libm`, `libgcc_s`, `libc` |
-| `libFOX-2.0.so` | 13: `libwayland-client`, `libxkbcommon`, `libfontconfig`, `libfreetype`, `libjpeg`, `libz`, `libbz2`, `liblzma`, the C/C++ runtime |
+| `grazraetsel` (both variants) | 5: `libFOX-2.0`, `libstdc++`, `libm`, `libgcc_s`, `libc` |
+| `libFOX-2.0.so`, Wayland | 13: `libwayland-client`, `libxkbcommon`, `libfontconfig`, `libfreetype`, `libjpeg`, `libz`, `libbz2`, `liblzma`, the C/C++ runtime |
+| `libFOX-2.0.so`, X11 | 19: the same plus `libX11`, `libXext`, `libXft`, `libXrender`, `libXrandr`, `libXcursor`, `libXfixes`, `libXi` |
 | `pdfrip` | 4: the C/C++ runtime only (MuPDF is static) |
 
 `libpng` is not in that list on purpose: FOX reads PNG itself through zlib.
