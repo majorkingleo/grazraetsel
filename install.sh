@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+#
+# Build and install GRAZWORTRÄTSEL-Ripper on this machine.
+#
+#   ./install.sh --local           install into ~/.local (no root)
+#   ./install.sh --system          install into /usr/local (asks for sudo)
+#   ./install.sh --prefix /opt/grz explicit prefix
+#   ./install.sh --local --dry-run show the commands, change nothing
+#
+# The build itself is plain CMake behind scripts/build-linux-wayland.sh; this
+# script only decides where the result goes, does the privilege dance and
+# refreshes the desktop and icon caches afterwards.
+#
+# Options:
+#   --local            install into $HOME/.local (default)
+#   --system           install into /usr/local; only the install step is run
+#                      with sudo, so the build tree stays owned by you
+#   --prefix DIR       install into DIR instead
+#   --deps             build MuPDF and FOX first when they are missing
+#   --clean            remove the build directory before building
+#   --debug            build without optimisation
+#   --dry-run          print the commands instead of running them
+#   --no-build         install the existing build without rebuilding
+#   -h, --help         show this help
+#
+# Environment:
+#   SUDO               command used for the system install (default: sudo)
+#   FOX_BUILD_DIR, MUPDF_BUILD_DIR, MUPDF_SRC   as in the build script
+#
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+BUILD="$ROOT/build/linux-cmake"
+SUDO=${SUDO:-sudo}
+
+prefix=
+prefix_kind=
+build_deps=no
+clean=no
+do_build=yes
+dry_run=no
+build_type=Release
+
+usage() { sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --local)
+      prefix="$HOME/.local"; prefix_kind=local ;;
+    --system)
+      prefix="/usr/local"; prefix_kind=system ;;
+    --prefix)
+      [ $# -gt 1 ] || { echo "error: --prefix needs a directory" >&2; exit 2; }
+      prefix=$2; prefix_kind=explicit
+      case "$prefix" in
+        /*) ;;
+        *) echo "error: --prefix needs an absolute path, got '$prefix'" >&2; exit 2 ;;
+      esac
+      shift ;;
+    --deps) build_deps=yes ;;
+    --clean) clean=yes ;;
+    --debug) build_type=Debug ;;
+    --dry-run) dry_run=yes ;;
+    --no-build) do_build=no ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "error: unknown option '$1'" >&2; echo "       ./install.sh --help" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ -z "$prefix" ]; then
+  prefix="$HOME/.local"
+  prefix_kind=local
+  echo "==> no target given, installing into $prefix (--system for /usr/local)"
+fi
+
+# ---- what we are going to do ------------------------------------------------
+VERSION=$("$ROOT/scripts/gen-version.sh" --print 2>/dev/null || echo unknown)
+echo "== GRAZWORTRÄTSEL-Ripper $VERSION ============================"
+echo "   build  : $BUILD"
+echo "   prefix : $prefix"
+[ "$dry_run" = yes ] && echo "   mode   : dry run, nothing is executed"
+
+run() {
+  printf '   +'
+  printf ' %q' "$@"
+  printf '\n'
+  [ "$dry_run" = yes ] || "$@"
+}
+
+# ---- privilege ---------------------------------------------------------------
+# A system install needs root, but only for the copy step: running the whole
+# script under sudo would leave root-owned files in the user's build tree.
+install_cmd=(cmake --install "$BUILD" --prefix "$prefix")
+need_sudo=no
+if [ -w "$prefix" ] || { [ ! -e "$prefix" ] && [ -w "$(dirname -- "$prefix")" ]; }; then
+  need_sudo=no
+elif [ "$(id -u)" -eq 0 ]; then
+  need_sudo=no
+elif command -v "$SUDO" >/dev/null 2>&1; then
+  need_sudo=yes
+else
+  echo "error: $prefix is not writable and '$SUDO' was not found" >&2
+  echo "       rerun as root or choose --local / --prefix DIR" >&2
+  exit 1
+fi
+[ "$need_sudo" = yes ] && echo "   sudo   : $SUDO (install step only)"
+
+# ---- build ------------------------------------------------------------------
+if [ "$do_build" = yes ]; then
+  build_args=()
+  [ "$build_deps" = yes ] && build_args+=(--deps)
+  [ "$clean" = yes ] && build_args+=(--clean)
+  [ "$build_type" = Debug ] && build_args+=(--debug)
+  echo "== build =="
+  run "$ROOT/scripts/build-linux-wayland.sh" "${build_args[@]}"
+else
+  echo "== build skipped (--no-build) =="
+  if [ ! -x "$BUILD/grazraetsel" ]; then
+    echo "error: $BUILD/grazraetsel is missing; drop --no-build" >&2
+    exit 1
+  fi
+fi
+
+# ---- install ----------------------------------------------------------------
+echo "== install =="
+if [ "$need_sudo" = yes ]; then
+  run "$SUDO" "${install_cmd[@]}"
+else
+  run "${install_cmd[@]}"
+fi
+
+# ---- desktop and icon cache -------------------------------------------------
+# Best effort: the caches only matter for the menu entry, and every desktop
+# environment rebuilds them anyway. XDG_DATA_HOME is not consulted on purpose -
+# the files were installed under the prefix, so the prefix is what to refresh.
+# A system prefix is written by root, so the refresh needs the same privilege.
+data_dir="$prefix/share"
+refresh=()
+if command -v update-desktop-database >/dev/null 2>&1 &&
+   { [ -d "$data_dir/applications" ] || [ "$dry_run" = yes ]; }; then
+  refresh=(update-desktop-database "$data_dir/applications")
+fi
+# Only when the prefix owns the theme index: for ~/.local and /usr/local the
+# hicolor theme lives in /usr/share, and its cache must not be touched here.
+if command -v gtk-update-icon-cache >/dev/null 2>&1 &&
+   [ -f "$data_dir/icons/hicolor/index.theme" ]; then
+  refresh+=(gtk-update-icon-cache -q -t "$data_dir/icons/hicolor")
+fi
+if [ ${#refresh[@]} -gt 0 ]; then
+  echo "== refreshing caches =="
+  if [ "$need_sudo" = yes ]; then
+    run "$SUDO" "${refresh[@]}"
+  else
+    run "${refresh[@]}"
+  fi
+fi
+
+# ---- what now ---------------------------------------------------------------
+echo "== done =="
+echo "   program : $prefix/bin/grazraetsel"
+echo "   console : $prefix/bin/pdfrip"
+echo "   menu    : $data_dir/applications/grazraetsel.desktop"
+if [ "$prefix_kind" = local ]; then
+  case ":$PATH:" in
+    *":$prefix/bin:"*) ;;
+    *) echo "   note    : $prefix/bin is not on your PATH" ;;
+  esac
+fi
+echo "   remove  : rm -rf $prefix/bin/grazraetsel $prefix/bin/pdfrip"
+echo "                    $prefix/lib/grazraetsel"
+echo "                    $data_dir/applications/grazraetsel.desktop"
+echo "                    $data_dir/icons/hicolor/256x256/apps/grazraetsel.png"
+echo "                    $data_dir/doc/grazraetsel"

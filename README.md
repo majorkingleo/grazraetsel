@@ -130,8 +130,21 @@ never shipped.
 
 ### Native Linux (Wayland)
 
-The same sources build against FOX 2's Wayland platform. The dependencies are
-vendored and built once, in place:
+`./install.sh` builds and installs in one step:
+
+```bash
+./install.sh --local              # into ~/.local, no root
+./install.sh --system             # into /usr/local, sudo for the copy only
+./install.sh --prefix /opt/graz   # anywhere else
+./install.sh --local --dry-run    # just print the commands
+```
+
+Options besides the target are `--deps` (build MuPDF and FOX first when they
+are missing), `--clean`, `--debug`, `--no-build` and `--dry-run`;
+`./install.sh --help` lists them. The build tree stays owned by the calling
+user even for `--system`, only `cmake --install` is run through sudo.
+
+The dependencies are vendored and built once, in place:
 
 ```bash
 scripts/build-mupdf-linux.sh          # static MuPDF, downloads the source
@@ -149,10 +162,13 @@ cmake --build build/linux-cmake
 cmake --install build/linux-cmake --prefix ~/.local
 ```
 
-CMake consumes the two dependency build trees (`-DGRZ_DEPS=vendored`, the
-default) or a distribution's MuPDF and FOX 2 (`-DGRZ_DEPS=system`, meant for
-packaging; FOX 2 is packaged by no distribution yet, so this needs a local
-build of it). `FOX_BUILD_DIR`, `MUPDF_SRC` and `MUPDF_BUILD_DIR` point elsewhere.
+`-DGRZ_DEPS` decides where MuPDF and FOX come from. The default `auto` uses the
+distribution's MuPDF when one is installed **and links** — a package can be
+present and unusable, so configure compiles a two-line probe against it and
+falls back to the vendored archives with a warning. `system` turns that
+fallback into an error (the packaging setting), `vendored` skips the search.
+FOX 2 is packaged by no distribution yet, so `auto` normally ends up vendored
+for FOX. `FOX_BUILD_DIR`, `MUPDF_SRC` and `MUPDF_BUILD_DIR` point elsewhere.
 
 Requirements: `g++`, CMake, Ninja, `wayland-client` and `xkbcommon`
 development files, `wayland-protocols`, `wayland-scanner`, and XKB data

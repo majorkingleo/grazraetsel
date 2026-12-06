@@ -63,7 +63,7 @@ Options:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `GRZ_DEPS` | `vendored` | `vendored`: consume the build trees of `extern/mupdf` and `extern/fox-toolkit-phase2` (built by the two scripts, never the network from CMake); `system`: `pkg-config fox-2.0` + `FindMuPDF`; `auto`: system when found, else vendored. |
+| `GRZ_DEPS` | `auto` | `auto`: use the distribution's MuPDF when it is installed **and links** (configure compiles a probe against it), FOX 2 via `pkg-config fox-2.0` when present, vendored otherwise; `system`: the same, but a missing or unlinkable dependency is an error (the packaging setting); `vendored`: consume the two build trees only, no search. |
 | `GRZ_PLATFORM` | `wayland` | The single FOX platform this configure run builds. P3 turns it into the list `GRZ_PLATFORMS=wayland;x11`. |
 | `GRZ_PORTABLE` | `OFF` | `ON` sets `RPATH=$ORIGIN` and skips the dispatcher (self-contained directory, used for AppImage). |
 | `GRZ_STRIP` | `ON` | strip the binaries in `Release` builds. |
@@ -88,12 +88,15 @@ Notes:
   `SOURCE_DATE_EPOCH` support for `APP_GIT_DATE` so `.deb`/`.rpm` builds stay
   reproducible when built from a VCS checkout.
 
-Trap found while implementing (2026-12-06): on Arch, `GRZ_DEPS=system` links
-against `libmupdf.so.28.7`, which a `libcmark-gfm` upgrade left with
-unresolved symbols (`cmark_render_html_with_mem`, …) — the configure step
-cannot see that, only the link does. That is why the default is `vendored`:
-a developer build must not depend on a distro package being healthy, and a
-packager who writes `-DGRZ_DEPS=system` wants to know when it is not.
+Trap found while implementing (2026-12-06): on Arch, `libmupdf.so.28.7` is
+installed and unusable — a `libcmark-gfm` upgrade left `cmark_*` undefined, so
+every link against it fails. A plain `find_package` cannot see that, only the
+link can. `GRZ_DEPS=auto` therefore runs
+`check_cxx_source_compiles()` against the found MuPDF (the probe creates and
+drops a `fz_context`, so the real symbols have to resolve) and falls back to
+the vendored archives with a warning when the probe fails; `GRZ_DEPS=system`
+makes the same condition a fatal error. The probe result is cached, so a
+repaired package needs `-UGRZ_MUPDF_LINKS`.
 
 ## 3. Dependency pruning (D2)
 
@@ -356,6 +359,8 @@ not change the app's own BSD-3 source licence.
 - [ ] "Open in viewer" clicked once against a real PDF (needs `sample_data/`, which is not in the repository) and a file left open in the viewer
 - [x] `scripts/build-linux-wayland.sh` and `scripts/build-win32.sh` still build (Win32 must not compile `paths.cpp`)
 - [x] `scripts/build-linux-wayland.sh` is a thin wrapper around CMake (`--install [PREFIX]` added); `README.md` build and install sections updated
+- [x] `./install.sh` with `--local` (`~/.local`), `--system` (`/usr/local`, sudo for the copy step only), `--prefix DIR`, `--deps`, `--clean`, `--debug`, `--no-build`, `--dry-run` and `--help`; verified by a real `--local` and `--prefix` install plus dry runs of every target
+- [x] `GRZ_DEPS=auto` prefers a usable system MuPDF and refuses one that does not link (verified both ways on this host)
 
 **P2 — dependency pruning**
 - [ ] FOX built with the §3 flags; `ldd` matches the allowed set exactly

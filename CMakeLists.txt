@@ -35,7 +35,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
 # ---- options ----------------------------------------------------------------
-set(GRZ_DEPS "vendored" CACHE STRING
+set(GRZ_DEPS "auto" CACHE STRING
     "Where MuPDF and FOX come from: auto, system or vendored")
 set_property(CACHE GRZ_DEPS PROPERTY STRINGS auto system vendored)
 if(NOT GRZ_DEPS MATCHES "^(auto|system|vendored)$")
@@ -65,26 +65,67 @@ set(MUPDF_BUILD_DIR
     "MuPDF build tree to link against (GRZ_DEPS=vendored)")
 
 # ---- MuPDF ------------------------------------------------------------------
-if(GRZ_DEPS STREQUAL "system")
-  find_package(MuPDF REQUIRED)
-elseif(GRZ_DEPS STREQUAL "auto")
+# GRZ_DEPS=auto prefers the distribution package, but only when it can actually
+# be linked: a package can be installed and unusable at the same time (Arch's
+# libmupdf.so after a libcmark-gfm upgrade left cmark_* undefined), and that
+# must not surface as a link error in the middle of the application build.
+set(GRZ_MUPDF_SOURCE "")
+if(NOT GRZ_DEPS STREQUAL "vendored")
   find_package(MuPDF QUIET)
+  if(MuPDF_FOUND)
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_INCLUDES "${MuPDF_INCLUDE_DIRS}")
+    # m mirrors the application's own link line; the archives need it.
+    set(CMAKE_REQUIRED_LIBRARIES "${MuPDF_LIBRARIES};m")
+    check_cxx_source_compiles("
+      #include <mupdf/fitz.h>
+      int main(void) {
+        fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
+        if (!ctx) return 1;
+        fz_drop_context(ctx);
+        return 0;
+      }" GRZ_MUPDF_LINKS)
+    cmake_pop_check_state()
+    if(GRZ_MUPDF_LINKS)
+      set(GRZ_MUPDF_SOURCE "system")
+      message(STATUS "MuPDF ${MuPDF_VERSION}: system ${MuPDF_LIBRARY}")
+    elseif(GRZ_DEPS STREQUAL "system")
+      message(FATAL_ERROR
+        "GRZ_DEPS=system, but ${MuPDF_LIBRARY} does not link.\n"
+        "  the installed library is incomplete or was built against other\n"
+        "  library versions; reconfigure with -DGRZ_DEPS=vendored to build\n"
+        "  MuPDF from extern/mupdf instead")
+    else()
+      message(WARNING
+        "${MuPDF_LIBRARY} does not link (undefined symbols); using the "
+        "vendored MuPDF instead. Install a matching MuPDF or pass "
+        "-DGRZ_DEPS=system to make this an error.")
+      # The link test is cached; drop it and the system result so a later run
+      # against a repaired package can succeed with -UGRZ_MUPDF_LINKS.
+      unset(MuPDF_INCLUDE_DIR CACHE)
+      unset(MuPDF_LIBRARY CACHE)
+      unset(MuPDF_THIRD_LIBRARY CACHE)
+    endif()
+  endif()
 endif()
 
-if(NOT MuPDF_FOUND)
+if(GRZ_MUPDF_SOURCE STREQUAL "")
   # Vendored static archives; the two-step Makefile build is documented in
   # scripts/build-mupdf-linux.sh and needs the network on the first run.
   if(GRZ_DEPS STREQUAL "system")
     message(FATAL_ERROR
       "GRZ_DEPS=system, but no MuPDF was found.\n"
-      "  install the MuPDF development package, or configure with "
-      "-DGRZ_DEPS=vendored")
+      "  install the MuPDF development package (libmupdf-dev), or configure\n"
+      "  with -DGRZ_DEPS=vendored")
   endif()
   if(NOT EXISTS "${MUPDF_BUILD_DIR}/libmupdf.a")
     message(FATAL_ERROR
       "MuPDF is not built yet: ${MUPDF_BUILD_DIR}/libmupdf.a is missing.\n"
       "  run: scripts/build-mupdf-linux.sh\n"
-      "  or configure with -DGRZ_DEPS=system")
+      "  or install the MuPDF development package and reconfigure with\n"
+      "  -DGRZ_DEPS=system")
   endif()
   # Preset the module's cache entries: the archives live next to the build
   # tree's OUT directory, which no PATH_SUFFIX guess would find.
@@ -95,16 +136,36 @@ if(NOT MuPDF_FOUND)
   set(MuPDF_THIRD_LIBRARY "${MUPDF_BUILD_DIR}/libmupdf-third.a" CACHE FILEPATH
       "MuPDF third-party archive")
   find_package(MuPDF REQUIRED)
+  # The system probe may already have created the imported target.
+  if(TARGET MuPDF::MuPDF)
+    set_target_properties(MuPDF::MuPDF PROPERTIES
+      IMPORTED_LOCATION "${MuPDF_LIBRARY}"
+      INTERFACE_INCLUDE_DIRECTORIES "${MuPDF_INCLUDE_DIR}"
+      INTERFACE_LINK_LIBRARIES "${MuPDF_LIBRARIES}")
+  endif()
+  set(GRZ_MUPDF_SOURCE "vendored")
+  message(STATUS "MuPDF ${MuPDF_VERSION}: vendored ${MuPDF_LIBRARY}")
 endif()
-message(STATUS "MuPDF ${MuPDF_VERSION}: ${MuPDF_LIBRARY}")
 
 # ---- FOX --------------------------------------------------------------------
-if(GRZ_DEPS STREQUAL "system")
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(FOX REQUIRED IMPORTED_TARGET fox-2.0)
+if(NOT GRZ_DEPS STREQUAL "vendored")
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(FOX QUIET IMPORTED_TARGET fox-2.0)
+  endif()
+endif()
+
+if(TARGET PkgConfig::FOX)
   set(FOX_LINK_TARGET PkgConfig::FOX)
+  set(GRZ_FOX_SOURCE "system")
   message(STATUS "FOX ${FOX_VERSION}: system (${FOX_LIBRARIES})")
 else()
+  if(GRZ_DEPS STREQUAL "system")
+    message(FATAL_ERROR
+      "GRZ_DEPS=system, but no FOX 2 was found (pkg-config fox-2.0).\n"
+      "  FOX 2 is packaged by no distribution yet; use -DGRZ_DEPS=auto or\n"
+      "  -DGRZ_DEPS=vendored and build it from extern/fox-toolkit-phase2")
+  endif()
   set(FOX_INCLUDE_DIR "${FOX_REPO}/fox2/include")
   set(FOX_GENERATED_INCLUDE_DIR "${FOX_BUILD_DIR}/include")
   set(FOX_LIBRARY "${FOX_BUILD_DIR}/lib/libFOX-2.0.so")
@@ -115,6 +176,7 @@ else()
       "  run: ${FOX_REPO}/scripts/build-fox2-${GRZ_PLATFORM}.sh --release\n"
       "  (or configure with -DGRZ_DEPS=system against a packaged FOX 2)")
   endif()
+  set(GRZ_FOX_SOURCE "vendored")
   if(NOT GRZ_PLATFORM STREQUAL "wayland" AND NOT GRZ_PLATFORM STREQUAL "x11")
     message(FATAL_ERROR "unsupported platform '${GRZ_PLATFORM}'")
   endif()
@@ -129,6 +191,9 @@ else()
     endif()
   endif()
   message(STATUS "FOX: vendored ${FOX_LIBRARY}")
+endif()
+if(NOT GRZ_FOX_SOURCE)
+  message(FATAL_ERROR "internal: no FOX source selected")
 endif()
 
 # ---- version header ---------------------------------------------------------
