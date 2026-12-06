@@ -306,8 +306,9 @@ screenshots all six.
 
 ## Still open
 
-- Drag and drop is implemented (`SEL_DND_DROP`, uri-list) but could not be
-  exercised under Wine; test it on the real Windows host.
+- Drag and drop is implemented (`SEL_DND_DROP`, uri-list) and verified on
+  Linux/Wayland against an external uri-list source; it could not be
+  exercised under Wine, test it on the real Windows host.
 - "Open in viewer" uses `ShellExecuteW(nullptr, L"open", ...)`; also untested on
   a real Windows installation.
 - Saving keeps the output vector. If a rasterised 600 DPI page is ever wanted,
