@@ -26,14 +26,14 @@ echo "== checks =="
 [ -x /usr/bin/grazraetsel ] && ok "launcher installed" || bad "no /usr/bin/grazraetsel"
 [ -x /usr/bin/pdfrip ] && ok "pdfrip installed" || bad "no /usr/bin/pdfrip"
 for variant in wayland x11; do
-  [ -x "/usr/libexec/grazraetsel/$variant/grazraetsel" ] &&
+  [ -x "/usr/lib/grazraetsel/$variant/grazraetsel" ] &&
     ok "$variant variant installed" || bad "$variant variant missing"
-  [ -e "/usr/libexec/grazraetsel/$variant/libFOX-2.0.so.0" ] &&
+  [ -e "/usr/lib/grazraetsel/$variant/libFOX-2.0.so.0" ] &&
     ok "$variant FOX library installed" || bad "$variant FOX library missing"
 done
 
 for variant in wayland x11; do
-  missing=$(ldd "/usr/libexec/grazraetsel/$variant/grazraetsel" |
+  missing=$(ldd "/usr/lib/grazraetsel/$variant/grazraetsel" |
             grep 'not found' || true)
   [ -z "$missing" ] && ok "$variant resolves" || bad "$variant unresolved: $missing"
 done

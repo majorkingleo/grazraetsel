@@ -293,13 +293,17 @@ set_target_properties(pdfrip PROPERTIES
   INSTALL_RPATH_USE_LINK_PATH FALSE)
 
 # ---- install ----------------------------------------------------------------
-# The launcher in bin/ picks the variant; the variants live in libexec, each in
-# its own directory together with the FOX library it links to.
+# The launcher in bin/ picks the variant; the variants live in
+# <libdir>/grazraetsel/<platform>/, each in its own directory together with the
+# FOX library it links to. libdir rather than libexec because Arch treats
+# /usr/libexec as a non-standard path and its namcap rejects ELF files there,
+# while Debian, Fedora and Arch all accept private libraries under
+# /usr/lib/<package>.
 install(TARGETS pdfrip RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 foreach(platform IN LISTS GRZ_PLATFORMS)
   install(TARGETS "grazraetsel_${platform}"
           RUNTIME DESTINATION
-            "${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel/${platform}")
+            "${CMAKE_INSTALL_LIBDIR}/grazraetsel/${platform}")
 endforeach()
 
 # FOX is packaged by no distribution, so it is shipped beside the binary.
@@ -314,7 +318,7 @@ if(NOT FOX_LINK_TARGET)
     # shared-library-is-executable is right about it).
     install(DIRECTORY "${FOX_BUILD_DIR_${platform}}/lib/"
             DESTINATION
-              "${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel/${platform}"
+              "${CMAKE_INSTALL_LIBDIR}/grazraetsel/${platform}"
             FILE_PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
             FILES_MATCHING PATTERN "libFOX-2.0.so.*"
             PATTERN "CMakeFiles" EXCLUDE
@@ -323,11 +327,11 @@ if(NOT FOX_LINK_TARGET)
   endforeach()
 endif()
 
-# The launcher is generated because it needs the relative path to libexec, so
-# that an installed tree stays relocatable.
-file(RELATIVE_PATH GRZ_LIBEXEC_REL
-     "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel")
-set(GRZ_LIBEXECDIR_REL "${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel")
+# The launcher is generated because it needs the relative path to the variant
+# directories, so that an installed tree stays relocatable.
+file(RELATIVE_PATH GRZ_VARIANTDIR_REL
+     "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_LIBDIR}/grazraetsel")
+set(GRZ_VARIANTDIR "${CMAKE_INSTALL_LIBDIR}/grazraetsel")
 configure_file(packaging/grazraetsel.sh.in
                "${CMAKE_BINARY_DIR}/grazraetsel" @ONLY)
 # configure_file writes a plain file; the build tree copy is meant to be

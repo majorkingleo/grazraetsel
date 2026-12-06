@@ -78,7 +78,8 @@ mkdir -p "$DIST"
 # submodule, which is part of the build, hence plain tar.
 make_tarball() {
   local tarball="$DIST/grazraetsel-$VERSION.tar.gz"
-  [ -f "$tarball" ] && { echo "==> reusing $tarball"; return; }
+  # Always rewritten: a stale tarball silently builds the previous tree, which
+  # is exactly the mistake this script exists to prevent.
   echo "==> writing $tarball"
   # No extern/mupdf: the recipes fetch that tarball themselves (68 MB of
   # source that no source package should carry). The FOX submodule is part of

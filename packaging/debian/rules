@@ -49,10 +49,11 @@ override_dh_auto_build:
 	dh_auto_build
 	BUILD_DIR=build/debian scripts/check-deps.sh
 
-# The FOX library lives in /usr/libexec/grazraetsel/, which ldconfig does not
-# index; a shlibs entry and the ldconfig trigger would both be noise.
+# The FOX library is a private copy in /usr/lib/grazraetsel/: other packages
+# must not depend on it, so no shlibs entry - and the ldconfig trigger that
+# dh_makeshlibs would add for it is noise.
 override_dh_makeshlibs:
-	dh_makeshlibs --exclude=usr/libexec/grazraetsel
+	dh_makeshlibs --exclude=usr/lib/grazraetsel
 
 override_dh_auto_install:
 	dh_auto_install -- prefix=/usr

@@ -23,22 +23,22 @@ ok() { printf '   ok   %s\n' "$*"; }
 bad() { printf '   FAIL %s\n' "$*"; fail=$((fail + 1)); }
 
 echo "== files =="
-dpkg -L grazraetsel | sed '/^\/\.$/d;/^\/usr$/d;/^\/usr\/bin$/d;/^\/usr\/libexec$/d;/^\/usr\/share$/d;/^\/usr\/share\/applications$/d;/^\/usr\/share\/icons$/d;/^\/usr\/share\/doc$/d' | sed 's,^,   ,'
+dpkg -L grazraetsel | sed '/^\/\.$/d;/^\/usr$/d;/^\/usr\/bin$/d;/^\/usr\/lib$/d;/^\/usr\/share$/d;/^\/usr\/share\/applications$/d;/^\/usr\/share\/icons$/d;/^\/usr\/share\/doc$/d' | sed 's,^,   ,'
 
 echo "== checks =="
 [ -x /usr/bin/grazraetsel ] && ok "launcher installed" || bad "no /usr/bin/grazraetsel"
 [ -x /usr/bin/pdfrip ] && ok "pdfrip installed" || bad "no /usr/bin/pdfrip"
 for variant in wayland x11; do
-  [ -x "/usr/libexec/grazraetsel/$variant/grazraetsel" ] &&
+  [ -x "/usr/lib/grazraetsel/$variant/grazraetsel" ] &&
     ok "$variant variant installed" || bad "$variant variant missing"
 done
 
 if command -v ldd >/dev/null 2>&1; then
-  missing=$(ldd /usr/libexec/grazraetsel/wayland/grazraetsel |
+  missing=$(ldd /usr/lib/grazraetsel/wayland/grazraetsel |
             grep 'not found' || true)
   [ -z "$missing" ] && ok "no unresolved shared libraries" ||
     bad "unresolved: $missing"
-  missing=$(ldd /usr/libexec/grazraetsel/x11/grazraetsel |
+  missing=$(ldd /usr/lib/grazraetsel/x11/grazraetsel |
             grep 'not found' || true)
   [ -z "$missing" ] && ok "x11 variant resolves" || bad "x11 unresolved: $missing"
 fi

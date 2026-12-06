@@ -186,7 +186,7 @@ fi
 # ---- what now ---------------------------------------------------------------
 echo "== done =="
 echo "   program : $prefix/bin/grazraetsel (launcher)"
-echo "             $prefix/libexec/grazraetsel/{wayland,x11}/grazraetsel"
+echo "             $prefix/lib/grazraetsel/{wayland,x11}/grazraetsel"
 echo "   console : $prefix/bin/pdfrip"
 echo "   menu    : $data_dir/applications/grazraetsel.desktop"
 if [ "$prefix_kind" = local ]; then
@@ -195,11 +195,11 @@ if [ "$prefix_kind" = local ]; then
     *) echo "   note    : $prefix/bin is not on your PATH" ;;
   esac
 fi
-# The FOX library used to live in <prefix>/lib/grazraetsel before the two
-# platform variants moved to libexec/grazraetsel/<platform>/.
-if [ -d "$prefix/lib/grazraetsel" ]; then
-  echo "   note    : $prefix/lib/grazraetsel is from an older layout and is"
-  echo "             not used any more: rm -rf $prefix/lib/grazraetsel"
+# The variant directories used to live in <prefix>/libexec/grazraetsel/ and
+# moved to <prefix>/lib/grazraetsel/<platform>/ (Arch rejects ELF in libexec).
+if [ -d "$prefix/libexec/grazraetsel" ]; then
+  echo "   note    : $prefix/libexec/grazraetsel is from an older layout and is"
+  echo "             not used any more: rm -rf $prefix/libexec/grazraetsel"
 fi
 if [ -n "$(pgrep -x plasmashell 2>/dev/null)" ]; then
   echo "   note    : Plasma is running; restart it (or log in again) if the"
@@ -207,7 +207,7 @@ if [ -n "$(pgrep -x plasmashell 2>/dev/null)" ]; then
   echo "             plasma-plasmashell"
 fi
 echo "   remove  : rm -rf $prefix/bin/grazraetsel $prefix/bin/pdfrip"
-echo "                    $prefix/libexec/grazraetsel"
+echo "                    $prefix/lib/grazraetsel"
 echo "                    $data_dir/applications/grazraetsel.desktop"
 echo "                    $data_dir/icons/hicolor/*/apps/grazraetsel.png"
 echo "                    $data_dir/doc/grazraetsel"

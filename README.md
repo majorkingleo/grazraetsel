@@ -79,7 +79,7 @@ scripts/build-linux.sh --install /usr/local # needs write access
 | Installed path | Content |
 | --- | --- |
 | `bin/grazraetsel` | launcher: picks the variant for the session (`GRZ_PLATFORM=wayland\|x11` overrides) |
-| `libexec/grazraetsel/{wayland,x11}/grazraetsel` | the two binaries, each with the FOX 2 runtime (LGPL) beside it, found through `$ORIGIN` |
+| `lib/grazraetsel/{wayland,x11}/grazraetsel` | the two binaries, each with the FOX 2 runtime (LGPL) beside it, found through `$ORIGIN` |
 | `bin/pdfrip` | console driver, platform independent |
 | `share/applications/grazraetsel.desktop` | menu entry, `Exec=grazraetsel %f` |
 | `share/icons/hicolor/<size>/apps/grazraetsel.png` | launcher icons, 16 to 256 px |

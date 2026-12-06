@@ -108,7 +108,7 @@ BUILD_DIR=%{_vpath_builddir} scripts/check-deps.sh
 %license /usr/share/doc/grazraetsel/LICENCE.txt
 %{_bindir}/grazraetsel
 %{_bindir}/pdfrip
-%{_libexecdir}/grazraetsel
+%{_libdir}/grazraetsel
 %{_datadir}/applications/grazraetsel.desktop
 %{_datadir}/icons/hicolor/*/apps/grazraetsel.png
 
