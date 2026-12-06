@@ -387,13 +387,13 @@ not change the app's own BSD-3 source licence.
 - [x] `scripts/check-deps.sh` gates the direct dependency list, runs at the end of `scripts/build-linux-wayland.sh`, and was verified to fail on the unpruned build (12 violations) and on a foreign binary (`/usr/bin/kate`)
 - [x] `libFOX-2.0.so` 25,346,224 → 4,753,440 bytes; `libjxl`, `libtiff`, `libwebp`, `libhwy`, `libbrotli*`, `libdeflate`, `libjbig`, `libzstd`, `libGL`, `libEGL`, `libwayland-egl` gone
 - [x] GUI starts on headless sway, all six theme presets apply without an `unknown theme` line, and the running process has `/usr/share/fonts/noto/NotoSans-Regular.ttf` open — fontconfig and FreeType still resolve `Sans`, so the glyph cache survived `FOX_WITH_OPENGL=OFF`
-- [ ] pixel-level screenshot comparison; `grim` is not installed on this host and `tools/build/screencopy` crashes against sway, so this moves to the P3 smoke script
+- [x] pixel-level check on headless sway (`WLR_BACKENDS=headless`, 1280x720) with grim, for `--theme breeze` and `--theme bonafides-dark`: the window, its client-side title bar, menu bar, buttons, spin boxes, entry fields and text all render, so `FOX_WITH_OPENGL=OFF` cost nothing visible. Saved as `docs/screenshots/linux-wayland-breeze.png` and `…-bonafides-dark.png`. (`tools/build/screencopy` crashes against sway's headless output and needs `grim`/`wtype` instead; the P3 smoke script uses grim for the same reason.)
 - [x] documented in `README.md` under "Binary size"
 
 **P3 — x11 variant + dispatcher**
 - [ ] both variants built in one `cmake --build`
 - [ ] dispatcher tested: Wayland session, Xvfb-only, `GRZ_PLATFORM` override, missing-variant fallback, no session at all
-- [ ] `scripts/linux-gui-smoke.sh` (Xvfb + `tools/xinject` for X11, headless sway for Wayland, same pattern as `scripts/wine-gui-smoke.sh`) captures a screenshot of both variants
+- [ ] `scripts/linux-gui-smoke.sh` (Xvfb + `tools/xinject` for X11, headless sway + `grim` for Wayland, same pattern as `scripts/wine-gui-smoke.sh`) captures a screenshot of both variants
 
 **P4 — packaging**
 - [ ] `dpkg-deb -c` / `rpm -qlp` / `namcap` clean; install and launch on a clean `ubuntu:22.04` and `fedora` container
