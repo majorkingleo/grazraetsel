@@ -1,0 +1,85 @@
+# Maintainer: Martin Oberzalek <kingleo@gmx.at>
+#
+# AUR PKGBUILD for GRAZWORTRÄTSEL-Ripper.
+#
+# Builds from the GitHub tag, submodules included. The two dependencies come
+# from the source tree: MuPDF is fetched by the build (Arch ships 1.26, this
+# application needs 1.28) and FOX 2 is packaged by nobody.
+#
+# scripts/build-package.sh --target arch tests this file in an Arch container
+# against a source tarball of the working tree: it rewrites the source array
+# below, so the recipe that runs is this one.
+#
+pkgname=grazraetsel
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Extract the weekly crossword riddle from a grazer.at epaper PDF"
+arch=('x86_64')
+url="https://github.com/majorkingleo/grazraetsel"
+# The binaries link MuPDF statically, so they are AGPL-3.0-or-later; the
+# application source is BSD-3-Clause and FOX is LGPL-3.0.
+license=('AGPL-3.0-or-later' 'BSD-3-Clause' 'LGPL-3.0-or-later' 'CC-BY-SA-4.0')
+depends=('wayland' 'libxkbcommon' 'fontconfig' 'freetype2' 'libjpeg-turbo'
+         'zlib' 'bzip2' 'xz' 'libx11' 'libxext' 'libxft' 'libxrender'
+         'libxrandr' 'libxcursor' 'libxfixes' 'libxi' 'hicolor-icon-theme')
+makedepends=('git' 'cmake' 'ninja' 'gcc' 'wayland-protocols' 'curl')
+# options: the binaries are stripped at link time (GRZ_STRIP=ON), so a -debug
+# package would only hold dangling symlinks.
+options=('!strip' '!debug')
+source=("git+${url}.git#tag=v${pkgver}" "submodules=1")
+sha256sums=('SKIP')
+
+build() {
+  # A git source lands in $srcdir/$pkgname, a release tarball in
+  # $srcdir/$pkgname-$pkgver. Both are supported so the same file can be tested
+  # against a tarball.
+  cd "$srcdir/$pkgname" 2>/dev/null || cd "$srcdir/$pkgname-$pkgver"
+
+  # Dependencies outside the source tree: a CMake cache records absolute
+  # paths, and makepkg may rebuild from a fresh $srcdir.
+  export MUPDF_SRC="$srcdir/deps/mupdf-src"
+  export MUPDF_BUILD_DIR="$srcdir/deps/mupdf-build"
+  export FOX_BUILD_ROOT="$srcdir/deps"
+  mkdir -p "$FOX_BUILD_ROOT"
+
+  scripts/fetch-mupdf.sh
+  scripts/build-mupdf-linux.sh
+  local platform
+  for platform in wayland x11; do
+    FOX_BUILD_DIR="$FOX_BUILD_ROOT/build-fox2-$platform" \
+      scripts/build-fox2.sh --platform "$platform"
+  done
+
+  cmake -S . -B build/arch -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DGRZ_DEPS=vendored \
+    -DGRZ_PLATFORMS="wayland;x11" \
+    -DGRZ_STRIP=ON \
+    -DMUPDF_SRC="$MUPDF_SRC" \
+    -DMUPDF_BUILD_DIR="$MUPDF_BUILD_DIR" \
+    -DFOX_BUILD_ROOT="$FOX_BUILD_ROOT"
+  cmake --build build/arch
+
+  # The dependency list is what keeps the binary portable.
+  BUILD_DIR=build/arch scripts/check-deps.sh
+}
+
+package() {
+  cd "$srcdir/$pkgname" 2>/dev/null || cd "$srcdir/$pkgname-$pkgver"
+  DESTDIR="$pkgdir" cmake --install build/arch --prefix /usr
+
+  # Neither the licence collection nor the Arch packaging guidelines want the
+  # unversioned development symlink of a private library.
+  rm -f "$pkgdir/usr/lib/grazraetsel"/*/libFOX-2.0.so
+
+  # Arch wants the licence texts of every identifier in $license below
+  # /usr/share/licenses/$pkgname/. MuPDF and FOX are not shipped as sources, so
+  # NOTICE.md carries their terms and where to get them.
+  install -Dm644 LICENCE.txt \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENCE.txt"
+  install -Dm644 NOTICE.md \
+    "$pkgdir/usr/share/licenses/$pkgname/NOTICE.md"
+  install -Dm644 resources/icons/Uhrturm_Graz.LICENSE.md \
+    "$pkgdir/usr/share/licenses/$pkgname/Uhrturm_Graz.LICENSE.md"
+}
