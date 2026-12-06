@@ -96,11 +96,19 @@ done
 [ "$missing" -eq 0 ] || echo "         install libwayland-dev libxkbcommon-dev (Debian/Ubuntu) or wayland libxkbcommon (Arch)" >&2
 
 fox_ready=yes
-if [ ! -f "$FOX_BUILD/lib/libFOX-2.0.so" ]; then
+if [ -f "$FOX_BUILD/lib/libFOX-2.0.so" ]; then
+  # A FOX tree built with the optional codecs pulls libjxl, libtiff and friends
+  # back in; check-deps.sh would fail at the end of the build, so say it here.
+  if grep -qE '^FOX_(WITH_(JXL|TIFF|WEBP|JP2|CUPS|OPENGL)|BUILD_TESTS):BOOL=ON' \
+       "$FOX_BUILD/CMakeCache.txt" 2>/dev/null; then
+    echo "warning: $FOX_BUILD was built with options this application does not use" >&2
+    echo "         rebuild it: scripts/build-fox2.sh --platform wayland" >&2
+  fi
+elif [ ! -f "$FOX_BUILD/lib/libFOX-2.0.so" ]; then
   fox_ready=no
 elif ! grep -q '^FOX_PLATFORM:.*=wayland' "$FOX_BUILD/CMakeCache.txt" 2>/dev/null; then
   echo "error: $FOX_BUILD is not a Wayland build (see FOX_PLATFORM in CMakeCache.txt)" >&2
-  echo "       build it with: $FOX_REPO/scripts/build-fox2-wayland.sh --clean" >&2
+  echo "       build it with: scripts/build-fox2.sh --platform wayland --clean" >&2
   exit 1
 fi
 mupdf_ready=yes
@@ -110,11 +118,13 @@ if [ "$fox_ready" = no ] || [ "$mupdf_ready" = no ]; then
   if [ "$build_deps" = yes ]; then
     echo "==> building dependencies"
     [ "$mupdf_ready" = yes ] || "$ROOT/scripts/build-mupdf-linux.sh"
-    [ "$fox_ready" = yes ] || "$FOX_REPO/scripts/build-fox2-wayland.sh" --release
+    # Our own wrapper, not the submodule's build script: it carries the
+    # option set that keeps the dependency list narrow (see build-fox2.sh).
+    [ "$fox_ready" = yes ] || "$ROOT/scripts/build-fox2.sh" --platform wayland
   else
     echo "error: missing dependencies:" >&2
     [ "$mupdf_ready" = yes ] || echo "         $MUPDF_BUILD/libmupdf.a (scripts/build-mupdf-linux.sh)" >&2
-    [ "$fox_ready" = yes ] || echo "         $FOX_BUILD/lib/libFOX-2.0.so ($FOX_REPO/scripts/build-fox2-wayland.sh)" >&2
+    [ "$fox_ready" = yes ] || echo "         $FOX_BUILD/lib/libFOX-2.0.so (scripts/build-fox2.sh --platform wayland)" >&2
     echo "       rerun with --deps to build them, or see README.md" >&2
     exit 1
   fi
@@ -139,6 +149,11 @@ cmake -S "$ROOT" -B "$OUT" -G Ninja \
   -DMUPDF_SRC="$MUPDF_SRC" \
   -DMUPDF_BUILD_DIR="$MUPDF_BUILD"
 cmake --build "$OUT"
+
+# The dependency list is the portability contract; a library that appeared
+# here only runs on the distribution that built it (scripts/check-deps.sh).
+echo "== checking the dependency set =="
+BUILD_DIR="$OUT" "$ROOT/scripts/check-deps.sh"
 
 echo "== done =="
 ls -l "$OUT/grazraetsel" "$OUT/pdfrip"
