@@ -147,9 +147,9 @@ user even for `--system`, only `cmake --install` is run through sudo.
 The dependencies are vendored and built once, in place:
 
 ```bash
-scripts/build-mupdf-linux.sh          # static MuPDF, downloads the source
-extern/fox-toolkit-phase2/scripts/build-fox2-wayland.sh --release  # FOX 2 Wayland
-scripts/build-linux-wayland.sh                                     # the application
+scripts/build-mupdf-linux.sh   # static MuPDF, downloads the source
+scripts/build-fox2.sh          # FOX 2 Wayland, with the options below
+scripts/build-linux-wayland.sh # the application
 ```
 
 `scripts/build-linux-wayland.sh --deps` runs the first two only when their
@@ -172,11 +172,32 @@ for FOX. `FOX_BUILD_DIR`, `MUPDF_SRC` and `MUPDF_BUILD_DIR` point elsewhere.
 
 Requirements: `g++`, CMake, Ninja, `wayland-client` and `xkbcommon`
 development files, `wayland-protocols`, `wayland-scanner`, and XKB data
-(`xkeyboard-config`). `scripts/build-linux-wayland.sh --check` verifies them
+(`xkeyboard-config`). The Windows build keeps the full FOX feature set until
+it is moved onto this CMake build (P8 in `docs/packaging-plan.md`). `scripts/build-linux-wayland.sh --check` verifies them
 without building. Its options are `--clean`, `--debug`, `--deps`, `--check`,
 `--install [PREFIX]` and `--run`.
 
 ### Binary size
+
+FOX is built with everything this application does not use switched off
+(`scripts/build-fox2.sh`): no OpenGL canvases, no JXL, TIFF, WebP or JPEG-2000
+codecs, no CUPS, no test programs. That takes `libFOX-2.0.so` from 25 MB with
+the optional codecs to 4.6 MB stripped, and it removes `libjxl`,
+`libtiff`, `libwebp`, `libhwy`, `libbrotli*`, `libdeflate`, `libjbig`,
+`libzstd`, `libGL` and `libEGL` from the dependency list. What is left is
+checked after every build by `scripts/check-deps.sh`, which fails on any
+direct dependency that is not in its allow-list — a library that comes back
+is the thing that makes a binary run only on the distribution that built it.
+
+Measured on this host (2026-12-06), direct dependencies:
+
+| File | `DT_NEEDED` |
+| --- | --- |
+| `grazraetsel` | 5: `libFOX-2.0`, `libstdc++`, `libm`, `libgcc_s`, `libc` |
+| `libFOX-2.0.so` | 13: `libwayland-client`, `libxkbcommon`, `libfontconfig`, `libfreetype`, `libjpeg`, `libz`, `libbz2`, `liblzma`, the C/C++ runtime |
+| `pdfrip` | 4: the C/C++ runtime only (MuPDF is static) |
+
+`libpng` is not in that list on purpose: FOX reads PNG itself through zlib.
 
 The MuPDF libraries are built with `-DTOFU_CJK_EXT -DTOFU_NOTO -DTOFU_SIL`
 (see the headers of `scripts/build-mupdf-*.sh`): the Base 14 PDF fonts and

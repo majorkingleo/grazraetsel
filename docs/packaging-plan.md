@@ -121,17 +121,26 @@ MuPDF side: unchanged, the existing flags in `scripts/build-mupdf-linux.sh`
 are already minimal (`mujs=no html=no extract=no HAVE_LIBCRYPTO=no
 HAVE_X11=no HAVE_GLUT=no`, `TOFU_*` font trimming).
 
-Expected `ldd` after the change — the allowed set for the shipped binary:
+The contract is the set of **direct** dependencies (`DT_NEEDED`), not the
+transitive `ldd` closure: what FreeType, fontconfig or `libwayland-client`
+pull in is a property of the distribution's build of them (Arch's FreeType
+links brotli, Debian's does not) and is not ours to control. Measured after
+the change (2026-12-06):
 
 ```
-libFOX-2.0.so.0 (private)  libstdc++  libm  libc  libgcc_s
-libwayland-client  libxkbcommon  libfontconfig  libfreetype
-libjpeg  libpng16  libz  libbz2  liblzma
-[+ libX11 libXext libXcursor libXrender libXrandr libXfixes libXi libXft]  # x11 build only
+grazraetsel        libFOX-2.0.so.0 libstdc++ libm libgcc_s libc
+libFOX-2.0.so      libwayland-client libxkbcommon libfontconfig libfreetype
+                   libjpeg libz libbz2 liblzma libstdc++ libm libmvec
+                   libgcc_s libc
+pdfrip             libstdc++ libm libgcc_s libc            (MuPDF is static)
+[+ libX11 libXext libXft libXrender libXrandr libXcursor libXfixes libXi
+   for the x11 FOX build]
 ```
 
-Anything else (in particular `libjxl`, `libtiff`, `libwebp`, `libGL*`,
-`libEGL`, `libwayland-egl`) is a build regression and fails the check in P2.
+`libpng` is not needed: FOX reads PNG itself through zlib. Anything else — in
+particular `libjxl`, `libtiff`, `libwebp`, `libGL*`, `libEGL`,
+`libwayland-egl` — is a regression, and `scripts/check-deps.sh` fails the
+build for it (it runs at the end of `scripts/build-linux-wayland.sh`).
 
 ## 4. Two platform variants + dispatcher (D3)
 
@@ -374,9 +383,12 @@ not change the app's own BSD-3 source licence.
 - [x] `GRZ_DEPS=auto` prefers a usable system MuPDF and refuses one that does not link (verified both ways on this host)
 
 **P2 — dependency pruning**
-- [ ] FOX built with the §3 flags; `ldd` matches the allowed set exactly
-- [ ] `nm -D` still resolves; GUI starts on a Wayland session (sway) with themes and fonts intact
-- [ ] documented in `README.md` under "Binary size"
+- [x] `scripts/build-fox2.sh` owns the option set (`--platform wayland|x11`, `--clean`, `--debug`, `--check`); the FOX submodule stays untouched, CMake consumes its build tree
+- [x] `scripts/check-deps.sh` gates the direct dependency list, runs at the end of `scripts/build-linux-wayland.sh`, and was verified to fail on the unpruned build (12 violations) and on a foreign binary (`/usr/bin/kate`)
+- [x] `libFOX-2.0.so` 25,346,224 → 4,753,440 bytes; `libjxl`, `libtiff`, `libwebp`, `libhwy`, `libbrotli*`, `libdeflate`, `libjbig`, `libzstd`, `libGL`, `libEGL`, `libwayland-egl` gone
+- [x] GUI starts on headless sway, all six theme presets apply without an `unknown theme` line, and the running process has `/usr/share/fonts/noto/NotoSans-Regular.ttf` open — fontconfig and FreeType still resolve `Sans`, so the glyph cache survived `FOX_WITH_OPENGL=OFF`
+- [ ] pixel-level screenshot comparison; `grim` is not installed on this host and `tools/build/screencopy` crashes against sway, so this moves to the P3 smoke script
+- [x] documented in `README.md` under "Binary size"
 
 **P3 — x11 variant + dispatcher**
 - [ ] both variants built in one `cmake --build`
