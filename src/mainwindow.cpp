@@ -9,6 +9,7 @@
 #include "desktopicon.h"
 #include "diag.h"
 #include "mainwindow.h"
+#include "paths.h"
 #include "version.h"
 
 #include <mupdf/fitz/version.h>
@@ -709,11 +710,27 @@ long MainWindow::onOpenViewer(FXObject*, FXSelector, void*) {
   // Windows (and Wine) refuse to delete a file another process holds without
   // FILE_SHARE_DELETE. MuPDF then reports
   // "cannot remove file ...: Permission denied" before it even writes.
+  //
+  // The export goes to the cache directory rather than the temp directory: a
+  // sandboxed package (Flatpak) has a private /tmp, so the host viewer could
+  // never open a file written there. See src/paths.h.
   static FXint serial = 0;
-  const FXString path =
-      FXSystem::getTempDirectory() + PATHSEPSTRING +
-      FXString::value("grazraetsel-p%d-%d-%d.pdf", pageSpinner->getValue(),
-                      FXProcess::current(), ++serial);
+  const FXString name = FXString::value(
+      "grazraetsel-p%d-%d-%d.pdf", pageSpinner->getValue(),
+      FXProcess::current(), ++serial);
+#ifdef WIN32
+  const FXString path = FXSystem::getTempDirectory() + PATHSEPSTRING + name;
+#else
+  static bool pruned = false;
+  std::string cacheDir = grz::exportDir();
+  if (cacheDir.empty()) {
+    cacheDir = FXSystem::getTempDirectory().text();  // no $HOME: tmp fallback
+  } else if (!pruned) {  // once per run, before the first export
+    grz::pruneExports(cacheDir, 24);
+    pruned = true;
+  }
+  const FXString path = FXString(cacheDir.c_str()) + PATHSEPSTRING + name;
+#endif
 
   getApp()->beginWaitCursor();
   std::string err;

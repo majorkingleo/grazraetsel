@@ -156,6 +156,7 @@ MUPDF_LIBS=("$MUPDF_LIB" "$MUPDF_THIRD" -lm)
 echo "== console driver =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -o "$OUT/pdfrip" \
   "$ROOT/src/pdfengine.cpp" "$ROOT/src/pdfrip.cpp" "$ROOT/src/diag.cpp" \
+  "$ROOT/src/paths.cpp" \
   "${MUPDF_LIBS[@]}"
 
 # $ORIGIN in the rpath: the FOX library is copied next to the executables, so
@@ -164,7 +165,8 @@ echo "== console driver =="
 echo "== GUI =="
 "$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -o "$OUT/grazraetsel" \
   "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
-  "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" "$ROOT/src/desktopicon.cpp" \
+  "$ROOT/src/diag.cpp" "$ROOT/src/paths.cpp" \
+  "$ROOT/src/appicon.cpp" "$ROOT/src/desktopicon.cpp" \
   -L "$FOX_LIBDIR" -lFOX-2.0 \
   "${MUPDF_LIBS[@]}" "${FOX_PLATFORM_LIBS[@]}" \
   -Wl,-rpath,'$ORIGIN'

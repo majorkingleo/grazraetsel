@@ -9,6 +9,10 @@
 #include <cstring>
 #include <string>
 
+#ifndef WIN32
+#include "paths.h"  // the log lives in $XDG_STATE_HOME
+#endif
+
 #ifdef WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -61,7 +65,16 @@ std::string diagPath() {
   static const std::string path = logPath();
   return path;
 #else
-  return "/tmp/grazraetsel.log";
+  // $XDG_STATE_HOME/grazraetsel/grazraetsel.log, default
+  // ~/.local/state/grazraetsel/. Not /tmp: the log has to survive a reboot,
+  // otherwise it cannot explain a crash that happened before it. When $HOME is
+  // unknown the temp directory stays the last resort.
+  static const std::string path = [] {
+    const std::string dir = grz::stateDir();
+    if (dir.empty()) return std::string("/tmp/grazraetsel.log");
+    return dir + "/grazraetsel.log";
+  }();
+  return path;
 #endif
 }
 

@@ -13,7 +13,8 @@
 
 #include <string>
 
-/// Path of the log file (in the temp directory).
+/// Path of the log file ($XDG_STATE_HOME/grazraetsel/grazraetsel.log on
+/// Linux, %TEMP%\grazraetsel.log on Windows).
 std::string diagPath();
 
 /// Append one line to the log file; the file is truncated by the first call.
