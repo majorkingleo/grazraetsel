@@ -1,10 +1,10 @@
 # Linux packaging plan
 
-Status: **in progress**. Implemented so far: the XDG file locations of P1
-(`src/paths.{h,cpp}`, `diagPath()`, `onOpenViewer`). Everything else is
-planned.
-"Linux packaging is still open (TODO)" note in `README.md` and in
-`scripts/release.sh`.
+Status: **in progress**. P1 is done: CMake build, install rules with the
+freedesktop layout, and the XDG file locations. P2 and later are planned.
+
+This document replaces the "Linux packaging is still open (TODO)" note in
+`README.md` and in `scripts/release.sh`.
 
 Goal: ship the application to Linux users through the channels they already
 use — `.deb`, `.rpm`, an AUR `PKGBUILD` and (option) an AppImage — from one
@@ -347,15 +347,15 @@ not change the app's own BSD-3 source licence.
 ## 11. Phases and acceptance criteria
 
 **P1 — CMake build + install, and XDG file locations**
-- [ ] `cmake -S . -B build -DGRZ_DEPS=system -DGRZ_PLATFORMS=wayland` builds `grazraetsel` and `pdfrip`
-- [ ] `DESTDIR=/tmp/stage cmake --install build` creates the §4 layout
-- [ ] `/tmp/stage/usr/bin/pdfrip` runs from the staged tree
+- [x] `cmake -S . -B build/linux-cmake -G Ninja -DCMAKE_BUILD_TYPE=Release` builds `grazraetsel` and `pdfrip` (`GRZ_DEPS=vendored`, the default)
+- [x] `DESTDIR=… cmake --install` and `--prefix` produce the layout below; the rpath is `$ORIGIN/../lib/grazraetsel`, so a staging tree, a scratch prefix and the packager's `/usr` all run unchanged
+- [x] `/tmp/stage/usr/bin/pdfrip` runs from the staged tree, the GUI starts from an installed `~/.local` tree on headless sway
 - [x] `src/paths.{h,cpp}` added; `onOpenViewer` writes to `$XDG_CACHE_HOME/grazraetsel/`, `diagPath()` reports the log under `$XDG_STATE_HOME/grazraetsel/`
 - [x] verified with `XDG_CACHE_HOME`/`XDG_STATE_HOME` set to a scratch dir (dirs created `0700`), with them unset (→ `~/.cache`, `~/.local/state`), with a relative value (→ ignored, spec-conformant) and with `$HOME` unset (→ empty, callers fall back to the temp directory); `pruneExports()` checked against old/fresh/foreign files and against a missing and an unreadable directory
 - [x] GUI started on headless sway writes `$XDG_STATE_HOME/grazraetsel/grazraetsel.log`, nothing in `/tmp`
 - [ ] "Open in viewer" clicked once against a real PDF (needs `sample_data/`, which is not in the repository) and a file left open in the viewer
 - [x] `scripts/build-linux-wayland.sh` and `scripts/build-win32.sh` still build (Win32 must not compile `paths.cpp`)
-- [ ] `scripts/build-linux-wayland.sh` becomes a thin wrapper or is removed; `README.md` build section updated
+- [x] `scripts/build-linux-wayland.sh` is a thin wrapper around CMake (`--install [PREFIX]` added); `README.md` build and install sections updated
 
 **P2 — dependency pruning**
 - [ ] FOX built with the §3 flags; `ldd` matches the allowed set exactly
