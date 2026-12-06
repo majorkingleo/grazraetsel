@@ -206,3 +206,29 @@ endif()
 set_target_properties(grazraetsel pdfrip PROPERTIES
   BUILD_WITH_INSTALL_RPATH FALSE
   INSTALL_RPATH_USE_LINK_PATH FALSE)
+
+# ---- install ----------------------------------------------------------------
+install(TARGETS grazraetsel pdfrip RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
+# The FOX library is not packaged by any distribution and there is no
+# libFOX-2.0 in the soname space, so it is shipped in a private directory.
+# install(DIRECTORY) keeps the symlink chain (.so.N -> .so.N.M.K) as symlinks
+# and PATTERN "*.so.*" leaves the unversioned development symlink behind; the
+# three EXCLUDE patterns are FOX's build-tree scratch directories, which
+# FILES_MATCHING alone would still create as empty directories.
+if(NOT FOX_LINK_TARGET)
+  install(DIRECTORY "${FOX_BUILD_DIR}/lib/"
+          DESTINATION "${CMAKE_INSTALL_LIBDIR}/grazraetsel"
+          FILES_MATCHING PATTERN "libFOX-2.0.so.*"
+          PATTERN "CMakeFiles" EXCLUDE
+          PATTERN "generated" EXCLUDE
+          PATTERN "protocols" EXCLUDE)
+endif()
+
+install(FILES packaging/grazraetsel.desktop
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+install(FILES resources/icons/Uhrturm_Graz.png
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps"
+        RENAME grazraetsel.png)
+install(FILES README.md LICENCE.txt NOTICE.md VERSION.txt
+        DESTINATION "${CMAKE_INSTALL_DOCDIR}")

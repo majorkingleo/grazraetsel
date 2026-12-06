@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=GRAZWORTRÄTSEL Ripper
+GenericName=Crossword riddle extractor
+Comment=Extract the weekly crossword riddle from a grazer.at epaper PDF
+Comment[de]=Das wöchentliche Grazworträtsel aus einem grazer.at E-Paper-PDF holen
+Exec=grazraetsel %f
+TryExec=grazraetsel
+Icon=grazraetsel
+Terminal=false
+Categories=Graphics;
+MimeType=application/pdf;
+Keywords=crossword;riddle;pdf;graz;grazer;rätsel;kreuzworträtsel;
+StartupNotify=true
