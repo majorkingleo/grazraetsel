@@ -46,7 +46,9 @@ if [ $# -gt 0 ]; then
   files=("$@")
 else
   files=()
-  for candidate in "$BUILD/grazraetsel" "$BUILD/pdfrip"; do
+  # One binary per FOX platform (build/<platform>/grazraetsel), plus the
+  # console driver, which does not link FOX at all.
+  for candidate in "$BUILD"/*/grazraetsel "$BUILD/grazraetsel" "$BUILD/pdfrip"; do
     [ -f "$candidate" ] && files+=("$candidate")
   done
   # The vendored FOX library is shipped too, and its dependencies are the
@@ -73,14 +75,21 @@ anchored="^($pattern)"
 
 status=0
 for file in "${files[@]}"; do
-  echo "== $(basename -- "$file")"
-  # readelf prints " (NEEDED)  Shared library: [libwhatever.so.1]".
-  names=$(readelf -d "$file" 2>/dev/null |
-          sed -n 's/.*(NEEDED).*\[\(.*\)\].*/\1/p' | sort -u)
-  if [ -z "$names" ]; then
+  # Both platform binaries are called grazraetsel; name the directory too.
+  label=$(basename -- "$file")
+  case $file in
+    "$BUILD"/*) label="${file#"$BUILD"/}" ;;
+  esac
+  echo "== $label"
+  # The build directory also holds the launcher script and version.h.
+  if [ "$(od -An -tx1 -N4 -- "$file" 2>/dev/null | tr -d ' \n')" != \
+       "7f454c46" ]; then
     echo "   not an ELF binary, skipped"
     continue
   fi
+  # readelf prints " (NEEDED)  Shared library: [libwhatever.so.1]".
+  names=$(readelf -d "$file" 2>/dev/null |
+          sed -n 's/.*(NEEDED).*\[\(.*\)\].*/\1/p' | sort -u || true)
   bad=$(printf '%s\n' "$names" | grep -vE "$anchored" || true)
   if [ -z "$bad" ]; then
     echo "   ok, $(printf '%s\n' "$names" | wc -l) libraries, all in the allow-list"

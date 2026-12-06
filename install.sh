@@ -7,7 +7,7 @@
 #   ./install.sh --prefix /opt/grz explicit prefix
 #   ./install.sh --local --dry-run show the commands, change nothing
 #
-# The build itself is plain CMake behind scripts/build-linux-wayland.sh; this
+# The build itself is plain CMake behind scripts/build-linux.sh; this
 # script only decides where the result goes, does the privilege dance and
 # refreshes the desktop and icon caches afterwards.
 #
@@ -16,6 +16,7 @@
 #   --system           install into /usr/local; only the install step is run
 #                      with sudo, so the build tree stays owned by you
 #   --prefix DIR       install into DIR instead
+#   --platforms LIST   FOX platforms to build (default: wayland;x11)
 #   --deps             build MuPDF and FOX first when they are missing
 #   --clean            remove the build directory before building
 #   --debug            build without optimisation
@@ -32,6 +33,7 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 BUILD="$ROOT/build/linux-cmake"
 SUDO=${SUDO:-sudo}
+platforms=
 
 prefix=
 prefix_kind=
@@ -57,6 +59,9 @@ while [ $# -gt 0 ]; do
         *) echo "error: --prefix needs an absolute path, got '$prefix'" >&2; exit 2 ;;
       esac
       shift ;;
+    --platforms)
+      [ $# -gt 1 ] || { echo "error: --platforms needs a list" >&2; exit 2; }
+      platforms=$2; shift ;;
     --deps) build_deps=yes ;;
     --clean) clean=yes ;;
     --debug) build_type=Debug ;;
@@ -109,15 +114,16 @@ fi
 # ---- build ------------------------------------------------------------------
 if [ "$do_build" = yes ]; then
   build_args=()
+  [ -n "$platforms" ] && build_args+=(--platforms "$platforms")
   [ "$build_deps" = yes ] && build_args+=(--deps)
   [ "$clean" = yes ] && build_args+=(--clean)
   [ "$build_type" = Debug ] && build_args+=(--debug)
   echo "== build =="
-  run "$ROOT/scripts/build-linux-wayland.sh" "${build_args[@]}"
+  run "$ROOT/scripts/build-linux.sh" "${build_args[@]}"
 else
   echo "== build skipped (--no-build) =="
   if [ ! -x "$BUILD/grazraetsel" ]; then
-    echo "error: $BUILD/grazraetsel is missing; drop --no-build" >&2
+    echo "error: $BUILD/grazraetsel (the launcher) is missing; drop --no-build" >&2
     exit 1
   fi
 fi
@@ -179,7 +185,8 @@ fi
 
 # ---- what now ---------------------------------------------------------------
 echo "== done =="
-echo "   program : $prefix/bin/grazraetsel"
+echo "   program : $prefix/bin/grazraetsel (launcher)"
+echo "             $prefix/libexec/grazraetsel/{wayland,x11}/grazraetsel"
 echo "   console : $prefix/bin/pdfrip"
 echo "   menu    : $data_dir/applications/grazraetsel.desktop"
 if [ "$prefix_kind" = local ]; then
@@ -194,7 +201,7 @@ if [ -n "$(pgrep -x plasmashell 2>/dev/null)" ]; then
   echo "             plasma-plasmashell"
 fi
 echo "   remove  : rm -rf $prefix/bin/grazraetsel $prefix/bin/pdfrip"
-echo "                    $prefix/lib/grazraetsel"
+echo "                    $prefix/libexec/grazraetsel"
 echo "                    $data_dir/applications/grazraetsel.desktop"
 echo "                    $data_dir/icons/hicolor/*/apps/grazraetsel.png"
 echo "                    $data_dir/doc/grazraetsel"

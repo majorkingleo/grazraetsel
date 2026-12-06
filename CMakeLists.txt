@@ -42,11 +42,14 @@ if(NOT GRZ_DEPS MATCHES "^(auto|system|vendored)$")
   message(FATAL_ERROR "GRZ_DEPS must be auto, system or vendored (got '${GRZ_DEPS}')")
 endif()
 
-set(GRZ_PLATFORM "wayland" CACHE STRING "FOX windowing platform to build")
-set_property(CACHE GRZ_PLATFORM PROPERTY STRINGS wayland x11)
-if(NOT GRZ_PLATFORM MATCHES "^(wayland|x11)$")
-  message(FATAL_ERROR "GRZ_PLATFORM must be wayland or x11 (got '${GRZ_PLATFORM}')")
-endif()
+set(GRZ_PLATFORMS "wayland;x11" CACHE STRING
+    "FOX windowing platforms to build, separated by ';' (wayland, x11)")
+foreach(_platform IN LISTS GRZ_PLATFORMS)
+  if(NOT _platform MATCHES "^(wayland|x11)$")
+    message(FATAL_ERROR
+      "GRZ_PLATFORMS may only contain wayland and x11 (got '${_platform}')")
+  endif()
+endforeach()
 
 option(GRZ_STRIP "Strip shipped binaries and the FOX library" ON)
 option(GRZ_WARNINGS "Build with -Wall -Wextra" ON)
@@ -55,9 +58,8 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 # ---- development dependencies (never downloaded here) ----------------------
 set(FOX_REPO "${CMAKE_CURRENT_SOURCE_DIR}/extern/fox-toolkit-phase2")
-set(FOX_BUILD_DIR
-    "${FOX_REPO}/tmp/build-fox2-${GRZ_PLATFORM}" CACHE PATH
-    "FOX build tree to link against (GRZ_DEPS=vendored)")
+set(FOX_BUILD_ROOT "${FOX_REPO}/tmp" CACHE PATH
+    "Directory holding the per-platform FOX build trees (GRZ_DEPS=vendored)")
 set(MUPDF_SRC "${CMAKE_CURRENT_SOURCE_DIR}/extern/mupdf" CACHE PATH
     "MuPDF source tree (GRZ_DEPS=vendored)")
 set(MUPDF_BUILD_DIR
@@ -75,6 +77,10 @@ if(NOT GRZ_DEPS STREQUAL "vendored")
   if(MuPDF_FOUND)
     include(CheckCXXSourceCompiles)
     include(CMakePushCheckState)
+    # Re-probe on every configure: the result belongs to one particular
+    # library, and a cached "it works" (or "it does not") outlives a package
+    # upgrade or a switch between system and vendored.
+    unset(GRZ_MUPDF_LINKS CACHE)
     cmake_push_check_state(RESET)
     set(CMAKE_REQUIRED_INCLUDES "${MuPDF_INCLUDE_DIRS}")
     # m mirrors the application's own link line; the archives need it.
@@ -102,8 +108,8 @@ if(NOT GRZ_DEPS STREQUAL "vendored")
         "${MuPDF_LIBRARY} does not link (undefined symbols); using the "
         "vendored MuPDF instead. Install a matching MuPDF or pass "
         "-DGRZ_DEPS=system to make this an error.")
-      # The link test is cached; drop it and the system result so a later run
-      # against a repaired package can succeed with -UGRZ_MUPDF_LINKS.
+      # Drop the system result so the vendored search below is not skipped by
+      # a cache hit on a library that does not link.
       unset(MuPDF_INCLUDE_DIR CACHE)
       unset(MuPDF_LIBRARY CACHE)
       unset(MuPDF_THIRD_LIBRARY CACHE)
@@ -148,6 +154,9 @@ if(GRZ_MUPDF_SOURCE STREQUAL "")
 endif()
 
 # ---- FOX --------------------------------------------------------------------
+# One FOX library per platform: FOX_PLATFORM is compile time, and a Wayland
+# client cannot talk to Xwayland, so a single library cannot serve both
+# session types.
 if(NOT GRZ_DEPS STREQUAL "vendored")
   find_package(PkgConfig QUIET)
   if(PkgConfig_FOUND)
@@ -156,7 +165,15 @@ if(NOT GRZ_DEPS STREQUAL "vendored")
 endif()
 
 if(TARGET PkgConfig::FOX)
-  set(FOX_LINK_TARGET PkgConfig::FOX)
+  list(LENGTH GRZ_PLATFORMS _platform_count)
+  if(_platform_count GREATER 1)
+    message(FATAL_ERROR
+      "a system FOX 2 serves exactly one platform (it is built with a single\n"
+      "  FOX_PLATFORM), but GRZ_PLATFORMS=${GRZ_PLATFORMS} asks for "
+      "${_platform_count}.\n"
+      "  configure one platform, or -DGRZ_DEPS=vendored to build both from\n"
+      "  extern/fox-toolkit-phase2")
+  endif()
   set(GRZ_FOX_SOURCE "system")
   message(STATUS "FOX ${FOX_VERSION}: system (${FOX_LIBRARIES})")
 else()
@@ -164,36 +181,36 @@ else()
     message(FATAL_ERROR
       "GRZ_DEPS=system, but no FOX 2 was found (pkg-config fox-2.0).\n"
       "  FOX 2 is packaged by no distribution yet; use -DGRZ_DEPS=auto or\n"
-      "  -DGRZ_DEPS=vendored and build it from extern/fox-toolkit-phase2")
-  endif()
-  set(FOX_INCLUDE_DIR "${FOX_REPO}/fox2/include")
-  set(FOX_GENERATED_INCLUDE_DIR "${FOX_BUILD_DIR}/include")
-  set(FOX_LIBRARY "${FOX_BUILD_DIR}/lib/libFOX-2.0.so")
-  if(NOT EXISTS "${FOX_LIBRARY}")
-    message(FATAL_ERROR
-      "FOX is not built for ${GRZ_PLATFORM}:\n"
-      "  ${FOX_LIBRARY} is missing\n"
-      "  run: ${FOX_REPO}/scripts/build-fox2-${GRZ_PLATFORM}.sh --release\n"
-      "  (or configure with -DGRZ_DEPS=system against a packaged FOX 2)")
+      "  -DGRZ_DEPS=vendored and build it with scripts/build-fox2.sh")
   endif()
   set(GRZ_FOX_SOURCE "vendored")
-  if(NOT GRZ_PLATFORM STREQUAL "wayland" AND NOT GRZ_PLATFORM STREQUAL "x11")
-    message(FATAL_ERROR "unsupported platform '${GRZ_PLATFORM}'")
-  endif()
-  if(EXISTS "${FOX_BUILD_DIR}/CMakeCache.txt")
-    file(STRINGS "${FOX_BUILD_DIR}/CMakeCache.txt" _fox_platform_line
-         REGEX "^FOX_PLATFORM:.*=")
-    if(NOT _fox_platform_line MATCHES "=${GRZ_PLATFORM}$")
+  set(FOX_INCLUDE_DIR "${FOX_REPO}/fox2/include")
+  foreach(platform IN LISTS GRZ_PLATFORMS)
+    set(fox_build "${FOX_BUILD_ROOT}/build-fox2-${platform}")
+    set(fox_library "${fox_build}/lib/libFOX-2.0.so")
+    if(NOT EXISTS "${fox_library}")
       message(FATAL_ERROR
-        "${FOX_BUILD_DIR} was configured for a different platform:\n"
-        "  ${_fox_platform_line}\n"
-        "  expected FOX_PLATFORM=${GRZ_PLATFORM}")
+        "FOX is not built for ${platform}: ${fox_library} is missing.\n"
+        "  run: scripts/build-fox2.sh --platform ${platform}\n"
+        "  or configure with -DGRZ_DEPS=system against a packaged FOX 2")
     endif()
-  endif()
-  message(STATUS "FOX: vendored ${FOX_LIBRARY}")
-endif()
-if(NOT GRZ_FOX_SOURCE)
-  message(FATAL_ERROR "internal: no FOX source selected")
+    # A tree configured for the other platform would silently produce the
+    # wrong library.
+    if(EXISTS "${fox_build}/CMakeCache.txt")
+      file(STRINGS "${fox_build}/CMakeCache.txt" _fox_platform_line
+           REGEX "^FOX_PLATFORM:.*=")
+      if(NOT _fox_platform_line MATCHES "=${platform}$")
+        message(FATAL_ERROR
+          "${fox_build} was configured for a different platform:\n"
+          "  ${_fox_platform_line}\n"
+          "  expected FOX_PLATFORM=${platform}")
+      endif()
+    endif()
+    set(FOX_BUILD_DIR_${platform} "${fox_build}")
+    set(FOX_LIBRARY_${platform} "${fox_library}")
+    set(FOX_GENERATED_INCLUDE_DIR_${platform} "${fox_build}/include")
+    message(STATUS "FOX ${platform}: vendored ${fox_library}")
+  endforeach()
 endif()
 
 # ---- version header ---------------------------------------------------------
@@ -239,56 +256,83 @@ target_link_libraries(pdfrip PRIVATE MuPDF::MuPDF m)
 target_compile_options(pdfrip PRIVATE ${GRZ_WARNING_FLAGS})
 target_link_options(pdfrip PRIVATE -Wl,--gc-sections ${GRZ_STRIP_FLAG})
 
-# ---- GUI --------------------------------------------------------------------
-add_executable(grazraetsel ${GRZ_GUI_SOURCES} "${GRZ_VERSION_HEADER}")
-target_include_directories(grazraetsel PRIVATE
-                           "${CMAKE_BINARY_DIR}" src)
-if(FOX_LINK_TARGET)
-  target_link_libraries(grazraetsel PRIVATE ${FOX_LINK_TARGET})
-else()
-  target_include_directories(grazraetsel PRIVATE
-                             "${FOX_INCLUDE_DIR}" "${FOX_GENERATED_INCLUDE_DIR}")
-  target_link_libraries(grazraetsel PRIVATE "${FOX_LIBRARY}")
-endif()
-# The FOX library already carries its platform libraries (wayland-client,
-# xkbcommon, fontconfig, freetype, GL) as DT_NEEDED entries, so linking them
-# here again - as scripts/build-linux-wayland.sh does for the static case - is
-# not needed for a shared FOX.
-target_link_libraries(grazraetsel PRIVATE MuPDF::MuPDF m)
-target_compile_options(grazraetsel PRIVATE ${GRZ_WARNING_FLAGS})
-target_link_options(grazraetsel PRIVATE -Wl,--gc-sections ${GRZ_STRIP_FLAG})
+# ---- GUI, one binary per platform -------------------------------------------
+# The two binaries have the same name on purpose: each sits in its own
+# directory, so $ORIGIN resolves the FOX library next to it.
+foreach(platform IN LISTS GRZ_PLATFORMS)
+  set(target "grazraetsel_${platform}")
+  add_executable(${target} ${GRZ_GUI_SOURCES} "${GRZ_VERSION_HEADER}")
+  # Both binaries are called grazraetsel, so they need separate output dirs.
+  set_target_properties(${target} PROPERTIES
+    OUTPUT_NAME grazraetsel
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/${platform}")
+  target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}" src)
+  if(FOX_LINK_TARGET)
+    target_link_libraries(${target} PRIVATE ${FOX_LINK_TARGET})
+  else()
+    target_include_directories(${target} PRIVATE
+      "${FOX_INCLUDE_DIR}" "${FOX_GENERATED_INCLUDE_DIR_${platform}}")
+    # The FOX library carries its platform libraries (wayland-client,
+    # xkbcommon, fontconfig, freetype, Xft, X11) as DT_NEEDED entries, so they
+    # do not have to be linked here as well.
+    target_link_libraries(${target} PRIVATE "${FOX_LIBRARY_${platform}}")
+  endif()
+  target_link_libraries(${target} PRIVATE MuPDF::MuPDF m)
+  target_compile_options(${target} PRIVATE ${GRZ_WARNING_FLAGS})
+  target_link_options(${target} PRIVATE -Wl,--gc-sections ${GRZ_STRIP_FLAG})
+  # $ORIGIN only: the library is installed next to the binary, so a DESTDIR
+  # staging tree, a --prefix install and a packager's layout all resolve.
+  set_target_properties(${target} PROPERTIES
+    INSTALL_RPATH "$ORIGIN"
+    BUILD_WITH_INSTALL_RPATH FALSE
+    INSTALL_RPATH_USE_LINK_PATH FALSE)
+endforeach()
 
-# ---- rpath ------------------------------------------------------------------
-# $ORIGIN-relative, so a DESTDIR staging tree, a --prefix install and the
-# packager's final layout all resolve without hard-coded paths.
-if(FOX_LINK_TARGET)
-  set_target_properties(grazraetsel PROPERTIES
-    INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
-else()
-  set_target_properties(grazraetsel PROPERTIES
-    INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}/grazraetsel")
-endif()
-set_target_properties(grazraetsel pdfrip PROPERTIES
+set_target_properties(pdfrip PROPERTIES
   BUILD_WITH_INSTALL_RPATH FALSE
   INSTALL_RPATH_USE_LINK_PATH FALSE)
 
 # ---- install ----------------------------------------------------------------
-install(TARGETS grazraetsel pdfrip RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+# The launcher in bin/ picks the variant; the variants live in libexec, each in
+# its own directory together with the FOX library it links to.
+install(TARGETS pdfrip RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+foreach(platform IN LISTS GRZ_PLATFORMS)
+  install(TARGETS "grazraetsel_${platform}"
+          RUNTIME DESTINATION
+            "${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel/${platform}")
+endforeach()
 
-# The FOX library is not packaged by any distribution and there is no
-# libFOX-2.0 in the soname space, so it is shipped in a private directory.
+# FOX is packaged by no distribution, so it is shipped beside the binary.
 # install(DIRECTORY) keeps the symlink chain (.so.N -> .so.N.M.K) as symlinks
 # and PATTERN "*.so.*" leaves the unversioned development symlink behind; the
 # three EXCLUDE patterns are FOX's build-tree scratch directories, which
 # FILES_MATCHING alone would still create as empty directories.
 if(NOT FOX_LINK_TARGET)
-  install(DIRECTORY "${FOX_BUILD_DIR}/lib/"
-          DESTINATION "${CMAKE_INSTALL_LIBDIR}/grazraetsel"
-          FILES_MATCHING PATTERN "libFOX-2.0.so.*"
-          PATTERN "CMakeFiles" EXCLUDE
-          PATTERN "generated" EXCLUDE
-          PATTERN "protocols" EXCLUDE)
+  foreach(platform IN LISTS GRZ_PLATFORMS)
+    install(DIRECTORY "${FOX_BUILD_DIR_${platform}}/lib/"
+            DESTINATION
+              "${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel/${platform}"
+            FILES_MATCHING PATTERN "libFOX-2.0.so.*"
+            PATTERN "CMakeFiles" EXCLUDE
+            PATTERN "generated" EXCLUDE
+            PATTERN "protocols" EXCLUDE)
+  endforeach()
 endif()
+
+# The launcher is generated because it needs the relative path to libexec, so
+# that an installed tree stays relocatable.
+file(RELATIVE_PATH GRZ_LIBEXEC_REL
+     "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel")
+set(GRZ_LIBEXECDIR_REL "${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel")
+configure_file(packaging/grazraetsel.sh.in
+               "${CMAKE_BINARY_DIR}/grazraetsel" @ONLY)
+# configure_file writes a plain file; the build tree copy is meant to be
+# runnable too (install(PROGRAMS) fixes it up for the install tree).
+file(CHMOD "${CMAKE_BINARY_DIR}/grazraetsel"
+     PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+                 GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+install(PROGRAMS "${CMAKE_BINARY_DIR}/grazraetsel"
+        DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
 install(FILES packaging/grazraetsel.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
