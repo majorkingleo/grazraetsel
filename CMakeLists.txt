@@ -292,8 +292,9 @@ endif()
 
 install(FILES packaging/grazraetsel.desktop
         DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
-install(FILES resources/icons/Uhrturm_Graz.png
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps"
-        RENAME grazraetsel.png)
+# The whole hicolor tree, so a menu that asks for a 16, 22, 32 or 48 px icon
+# gets one instead of a 256 px image scaled down by the toolkit.
+install(DIRECTORY resources/icons/hicolor/
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor")
 install(FILES README.md LICENCE.txt NOTICE.md VERSION.txt
         DESTINATION "${CMAKE_INSTALL_DOCDIR}")

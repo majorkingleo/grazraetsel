@@ -1,3 +1,8 @@
+# Installed to <prefix>/share/applications. The icon name matches the files in
+# resources/icons/hicolor/; StartupWMClass matches the window's app_id
+# (Wayland) and WM_CLASS (X11), which FOX derives from the FXApp name in
+# src/main.cpp - keep the two in step or the desktop cannot associate a
+# running window with this launcher.
 [Desktop Entry]
 Type=Application
 Version=1.0
@@ -8,6 +13,7 @@ Comment[de]=Das wöchentliche Grazworträtsel aus einem grazer.at E-Paper-PDF ho
 Exec=grazraetsel %f
 TryExec=grazraetsel
 Icon=grazraetsel
+StartupWMClass=grazraetsel
 Terminal=false
 Categories=Graphics;
 MimeType=application/pdf;

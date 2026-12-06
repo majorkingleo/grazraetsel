@@ -15,7 +15,14 @@
 
 /// Application name and vendor; FOX uses them for its per-application
 /// registry/INI file, so keep them stable.
-#define APP_NAME    "RiddleRipper"
+///
+/// The name is also the window's app_id on Wayland (FXTopWindow_wayland.cpp
+/// passes getAppName() to xdg_toplevel_set_app_id) and the WM_CLASS on X11.
+/// Desktops associate a running window with its launcher by matching that
+/// against the .desktop file name, so it has to be "grazraetsel", the same
+/// stem as packaging/grazraetsel.desktop - otherwise KDE and GNOME show a
+/// generic icon for the window and cannot group it with the menu entry.
+#define APP_NAME    "grazraetsel"
 #define APP_VENDOR  "grazraetsel"
 
 static std::string number(long v) {
@@ -103,7 +110,7 @@ static int runApp(int argc, char** argv) {
   if (!opt.theme.empty() && !applyThemePreset(app, opt.theme))
     diagLog("  unknown theme: " + std::string(opt.theme.text()));
 
-  diagLog("grazraetsel " APP_NAME " starting");
+  diagLog("grazraetsel starting");
   diagLog("  FOX " + number(FOX_MAJOR) + "." + number(FOX_MINOR) + "." +
           number(FOX_LEVEL));
   diagLog("  built-in presets only: " + std::string(themed ? "yes" : "no") +

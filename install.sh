@@ -136,24 +136,45 @@ fi
 # the files were installed under the prefix, so the prefix is what to refresh.
 # A system prefix is written by root, so the refresh needs the same privilege.
 data_dir="$prefix/share"
-refresh=()
+kde_tool=
+for kde in kbuildsycoca6 kbuildsycoca5; do
+  if command -v "$kde" >/dev/null 2>&1; then kde_tool=$kde; break; fi
+done
+have_update_desktop=
 if command -v update-desktop-database >/dev/null 2>&1 &&
    { [ -d "$data_dir/applications" ] || [ "$dry_run" = yes ]; }; then
-  refresh=(update-desktop-database "$data_dir/applications")
+  have_update_desktop=yes
 fi
 # Only when the prefix owns the theme index: for ~/.local and /usr/local the
 # hicolor theme lives in /usr/share, and its cache must not be touched here.
+have_icon_cache=
 if command -v gtk-update-icon-cache >/dev/null 2>&1 &&
    [ -f "$data_dir/icons/hicolor/index.theme" ]; then
-  refresh+=(gtk-update-icon-cache -q -t "$data_dir/icons/hicolor")
+  have_icon_cache=yes
 fi
-if [ ${#refresh[@]} -gt 0 ]; then
+
+refresh() {
+  if [ "$need_sudo" = yes ]; then run "$SUDO" "$@"; else run "$@"; fi
+}
+
+# The KDE database lives in the calling user's cache, so it must never be
+# rebuilt through sudo - that would update root's cache instead.
+refresh_user() { run "$@"; }
+
+if [ -n "$have_update_desktop" ] || [ -n "$kde_tool" ] || [ -n "$have_icon_cache" ]; then
   echo "== refreshing caches =="
-  if [ "$need_sudo" = yes ]; then
-    run "$SUDO" "${refresh[@]}"
-  else
-    run "${refresh[@]}"
+  [ -n "$have_update_desktop" ] && refresh update-desktop-database "$data_dir/applications"
+  # KDE keeps a compiled service database; without rebuilding it the menu entry
+  # (and with it the icon) stays what it was before the install.
+  if [ -n "$kde_tool" ]; then
+    if [ "$need_sudo" = yes ] && [ -n "${SUDO_USER-}" ]; then
+      # Under sudo the session's user owns the database.
+      refresh_user "$SUDO" -u "$SUDO_USER" "$kde_tool" --noincremental
+    else
+      refresh_user "$kde_tool" --noincremental
+    fi
   fi
+  [ -n "$have_icon_cache" ] && refresh gtk-update-icon-cache -q -t "$data_dir/icons/hicolor"
 fi
 
 # ---- what now ---------------------------------------------------------------
@@ -167,8 +188,13 @@ if [ "$prefix_kind" = local ]; then
     *) echo "   note    : $prefix/bin is not on your PATH" ;;
   esac
 fi
+if [ -n "$(pgrep -x plasmashell 2>/dev/null)" ]; then
+  echo "   note    : Plasma is running; restart it (or log in again) if the"
+  echo "             menu still shows the old icon: systemctl --user restart"
+  echo "             plasma-plasmashell"
+fi
 echo "   remove  : rm -rf $prefix/bin/grazraetsel $prefix/bin/pdfrip"
 echo "                    $prefix/lib/grazraetsel"
 echo "                    $data_dir/applications/grazraetsel.desktop"
-echo "                    $data_dir/icons/hicolor/256x256/apps/grazraetsel.png"
+echo "                    $data_dir/icons/hicolor/*/apps/grazraetsel.png"
 echo "                    $data_dir/doc/grazraetsel"

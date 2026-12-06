@@ -79,7 +79,7 @@ scripts/build-linux-wayland.sh --install /usr/local # needs write access
 | `bin/grazraetsel`, `bin/pdfrip` | the programs |
 | `lib/grazraetsel/libFOX-2.0.so*` | FOX 2 runtime (LGPL), found through `$ORIGIN` in the rpath |
 | `share/applications/grazraetsel.desktop` | menu entry, `Exec=grazraetsel %f` |
-| `share/icons/hicolor/256x256/apps/grazraetsel.png` | the launcher icon |
+| `share/icons/hicolor/<size>/apps/grazraetsel.png` | launcher icons, 16 to 256 px |
 | `share/doc/grazraetsel/` | README, licences, version |
 
 Nothing else is written outside that prefix: "Open in viewer" exports to
