@@ -1,0 +1,54 @@
+Source: grazraetsel
+Section: graphics
+Priority: optional
+Maintainer: Martin Oberzalek <kingleo@gmx.at>
+Build-Depends: debhelper-compat (= 13),
+               cmake,
+               ninja-build,
+               g++,
+               pkg-config,
+               curl,
+               xz-utils,
+               libwayland-dev,
+               libxkbcommon-dev,
+               wayland-protocols,
+               libx11-dev,
+               libxext-dev,
+               libxft-dev,
+               libxrender-dev,
+               libxrandr-dev,
+               libxcursor-dev,
+               libxfixes-dev,
+               libxi-dev,
+               libjpeg-dev,
+               zlib1g-dev,
+               libbz2-dev,
+               liblzma-dev,
+               libfreetype-dev,
+               libfontconfig1-dev
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/majorkingleo/grazraetsel
+Vcs-Git: https://github.com/majorkingleo/grazraetsel.git
+Vcs-Browser: https://github.com/majorkingleo/grazraetsel
+
+Package: grazraetsel
+Architecture: any
+Depends: ${shlibs:Depends},
+         ${misc:Depends}
+Recommends: xdg-utils
+Description: extract the weekly crossword riddle from a grazer.at epaper PDF
+ Writes a print-ready single page PDF with the Grazworträtsel cropped out of
+ the weekly grazer.at epaper issue. The page is picked by number or found by
+ searching the text for the keyword, the crop box, padding and output page
+ size can be adjusted, and the result stays vector because the crop is a page
+ geometry rewrite rather than a rasterisation.
+ .
+ PDF parsing, text search and PDF writing are linked in through MuPDF, so the
+ package needs no Python, Ghostscript or ImageMagick at run time. The GUI is
+ a FOX 2 application; both variants (Wayland and X11) are shipped and picked
+ by the session type.
+ .
+ This package statically links MuPDF, which is AGPL-3.0: the binaries are
+ therefore AGPL-3.0-or-later, while the application source stays BSD-3-Clause.
+ The corresponding source is available from the Homepage above.

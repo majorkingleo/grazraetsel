@@ -20,6 +20,11 @@
 # affected; grazer.at embeds its fonts. Changing these flags needs --clean: ar
 # keeps members that are no longer in the object list.
 #
+# Environment:
+#   MUPDF_SRC        MuPDF source tree (default: extern/mupdf)
+#   MUPDF_BUILD_DIR  output directory (default: <MUPDF_SRC>/build/linux)
+#   CFLAGS           -DTOFU_CJK_EXT -DTOFU_NOTO -DTOFU_SIL, see the header
+#
 # Options:
 #   --clean   delete the output directory first
 #   --jobs=N  parallel jobs (default: all cores)
@@ -27,9 +32,10 @@
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-SRC="$ROOT/extern/mupdf"
-OUT_REL="build/linux"
-OUT_ABS="$SRC/$OUT_REL"
+# MUPDF_SRC / MUPDF_BUILD_DIR: the container recipes keep both outside the
+# mounted source tree, so a container build cannot overwrite the host's.
+SRC="${MUPDF_SRC:-$ROOT/extern/mupdf}"
+OUT_ABS="${MUPDF_BUILD_DIR:-$SRC/build/linux}"
 JOBS=$(nproc 2>/dev/null || echo 4)
 # Environment, not a make argument: a command line CFLAGS= replaces
 # the Makefile's CFLAGS += -O2 -DNDEBUG lines.
@@ -67,7 +73,7 @@ echo "==============================================================="
 #   HAVE_X11/GLUT=no   no display dependencies (the GUI is FOX's job)
 #
 CFLAGS="$MUPDF_CFLAGS" make -C "$SRC" -j"$JOBS" \
-  OUT="$OUT_REL" \
+  OUT="$OUT_ABS" \
   build=release \
   threading=no \
   HAVE_PTHREAD=no \

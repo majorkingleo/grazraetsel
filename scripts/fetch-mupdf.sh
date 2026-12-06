@@ -21,7 +21,8 @@
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-DEST="$ROOT/extern/mupdf"
+# MUPDF_SRC lets a container keep the source outside the mounted tree.
+DEST="${MUPDF_SRC:-$ROOT/extern/mupdf}"
 VERSION="${MUPDF_VERSION:-1.28.6}"
 URL="${MUPDF_URL:-https://mupdf.com/downloads/archive/mupdf-${VERSION}-source.tar.gz}"
 
@@ -55,8 +56,8 @@ else
   exit 1
 fi
 
-mkdir -p "$ROOT/extern"
-TMP=$(mktemp -d "$ROOT/extern/.mupdf-fetch.XXXXXX")
+mkdir -p "$(dirname -- "$DEST")"
+TMP=$(mktemp -d "$(dirname -- "$DEST")/.mupdf-fetch.XXXXXX")
 trap 'rm -rf -- "$TMP"' EXIT
 
 ARCHIVE="$TMP/mupdf.tar.gz"

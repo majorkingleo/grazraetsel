@@ -1,0 +1,62 @@
+#!/usr/bin/make -f
+#
+# debhelper builds this tree through the CMake build, but the two
+# dependencies are not distribution packages: MuPDF 1.28 is newer than what
+# Ubuntu 22.04 ships and FOX 2 is packaged by nobody. Both are therefore built
+# from the source tree before dh_auto_configure runs; scripts/build-mupdf-*.sh
+# fetches the MuPDF tarball, so the build needs network access (which is why
+# this recipe is for our own release container, not for a Debian upload).
+#
+# The binaries run as AGPL-3.0-or-later because MuPDF is linked statically;
+# see debian/copyright.
+#
+# The build directory is build/debian, not the build/linux-cmake a developer
+# uses: the container mounts this tree, and a CMake cache is bound to one
+# absolute source path.
+export DH_VERBOSE = 1
+
+# The container recipes build the dependencies outside the mounted tree and
+# hand the locations down through the environment; the CMake build has to use
+# the same ones. Empty values mean "the defaults in the source tree".
+GRZ_DEPS_FLAGS := \
+	$(if $(MUPDF_SRC),-DMUPDF_SRC=$(MUPDF_SRC)) \
+	$(if $(MUPDF_BUILD_DIR),-DMUPDF_BUILD_DIR=$(MUPDF_BUILD_DIR)) \
+	$(if $(FOX_BUILD_ROOT),-DFOX_BUILD_ROOT=$(FOX_BUILD_ROOT))
+
+%:
+	dh $@ --buildsystem=cmake --builddirectory=build/debian
+
+# This is a CMake project; the autotools helpers found configure scripts in
+# the vendored trees and would rewrite files under extern/.
+override_dh_autoreconf:
+
+override_dh_auto_configure:
+	scripts/fetch-mupdf.sh
+	scripts/build-mupdf-linux.sh
+	for platform in wayland x11; do \
+		FOX_BUILD_DIR="$${FOX_BUILD_ROOT:-$$PWD/extern/fox-toolkit-phase2/tmp}/build-fox2-$$platform" \
+			scripts/build-fox2.sh --platform "$$platform"; \
+	done
+	dh_auto_configure -- \
+		-DGRZ_DEPS=vendored \
+		-DGRZ_PLATFORMS="wayland;x11" \
+		-DGRZ_STRIP=ON \
+		$(GRZ_DEPS_FLAGS)
+
+# The build wrapper runs the dependency gate as well, so a library that crept
+# back into the link line fails the package build and not the user.
+override_dh_auto_build:
+	dh_auto_build
+	BUILD_DIR=build/debian scripts/check-deps.sh
+
+# The FOX library lives in /usr/libexec/grazraetsel/, which ldconfig does not
+# index; a shlibs entry and the ldconfig trigger would both be noise.
+override_dh_makeshlibs:
+	dh_makeshlibs --exclude=usr/libexec/grazraetsel
+
+override_dh_auto_install:
+	dh_auto_install -- prefix=/usr
+
+# No man page yet; the binaries are documented in README.md, which is shipped
+# in /usr/share/doc/grazraetsel/.
+override_dh_auto_test:

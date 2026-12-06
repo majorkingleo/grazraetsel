@@ -309,9 +309,13 @@ endforeach()
 # FILES_MATCHING alone would still create as empty directories.
 if(NOT FOX_LINK_TARGET)
   foreach(platform IN LISTS GRZ_PLATFORMS)
+    # FILE_PERMISSIONS has to come before the PATTERNs: FOX builds the
+    # library 0755, and a shared object is data (lintian's
+    # shared-library-is-executable is right about it).
     install(DIRECTORY "${FOX_BUILD_DIR_${platform}}/lib/"
             DESTINATION
               "${CMAKE_INSTALL_LIBEXECDIR}/grazraetsel/${platform}"
+            FILE_PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
             FILES_MATCHING PATTERN "libFOX-2.0.so.*"
             PATTERN "CMakeFiles" EXCLUDE
             PATTERN "generated" EXCLUDE

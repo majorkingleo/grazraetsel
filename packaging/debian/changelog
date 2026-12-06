@@ -1,0 +1,9 @@
+grazraetsel (1.0.0) unstable; urgency=medium
+
+  * Initial release.
+    - crops the Grazworträtsel out of a grazer.at epaper PDF
+    - page picked by number or found by keyword search
+    - FOX 2 GUI with six built-in themes, Wayland and X11 variants
+    - console driver pdfrip for scripting and verification
+
+ -- Martin Oberzalek <kingleo@gmx.at>  Sun, 06 Dec 2026 20:00:00 +0100

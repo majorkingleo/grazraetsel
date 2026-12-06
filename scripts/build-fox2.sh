@@ -134,5 +134,9 @@ echo "==> cmake build (target FOX)"
 cmake --build "$BUILD" --target FOX -j "$(nproc 2>/dev/null || echo 4)"
 
 [ -e "$LIB" ] || { echo "error: $LIB was not produced" >&2; exit 1; }
+# The linker creates the shared object 0755. A library is data, and fixing the
+# mode here keeps every install path in agreement - including CMake versions
+# that ignore install(DIRECTORY ... FILE_PERMISSIONS).
+chmod 0644 "$BUILD"/lib/libFOX-2.0.so.*
 echo "== done =="
 ls -l "$BUILD/lib/"libFOX-2.0.so*
