@@ -1,0 +1,13 @@
+# "epaper" is the grazer.at electronic paper this application reads, and
+# "rasterisation" is British spelling; rpmlint's en_US dictionary knows neither
+# and its suggestions are not improvements in either case.
+addFilter("spelling-error")
+
+# The two programs are linked with -Wl,-s (GRZ_STRIP=ON), and
+# %{debug_package} is disabled on purpose: there is nothing to debug in a
+# release build. rpmlint looks for symbols and finds none.
+addFilter("unstripped-binary-or-object")
+
+# No man pages yet; both programs document themselves with --help and
+# /usr/share/doc/grazraetsel/README.md.
+addFilter("no-manual-page-for-binary")

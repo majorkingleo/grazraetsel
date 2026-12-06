@@ -152,9 +152,11 @@ for target in "${target_list[@]}"; do
   echo "==> $target"
   # The dependencies live in a named volume: the container must not write into
   # the mounted tree (absolute paths in a CMake cache would be wrong outside),
-  # and rebuilding MuPDF on every package is wasted time.
+  # and rebuilding MuPDF on every package is wasted time. One volume per
+  # target, because each recipe unpacks the source somewhere else and a CMake
+  # cache is bound to one source path.
   "$engine" run --rm \
-    -v "$ROOT:/src" -v grazraetsel-deps:/deps -w /src \
+    -v "$ROOT:/src" -v "grazraetsel-deps-$target:/deps" -w /src \
     -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" -e VERSION="$VERSION" \
     -e MUPDF_SRC=/deps/mupdf-src -e MUPDF_BUILD_DIR=/deps/mupdf-build \
     -e FOX_BUILD_ROOT=/deps \
