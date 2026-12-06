@@ -1,0 +1,412 @@
+# Linux packaging plan
+
+Status: **in progress**. Implemented so far: the XDG file locations of P1
+(`src/paths.{h,cpp}`, `diagPath()`, `onOpenViewer`). Everything else is
+planned.
+"Linux packaging is still open (TODO)" note in `README.md` and in
+`scripts/release.sh`.
+
+Goal: ship the application to Linux users through the channels they already
+use — `.deb`, `.rpm`, an AUR `PKGBUILD` and (option) an AppImage — from one
+build system, one source tree, reproducibly, and on both Wayland and X11
+sessions.
+
+Non-goals:
+
+- **No binary `.tar.gz` release.** Distributions get packages, not archives.
+  The Windows zip stays as it is.
+- No snap. Flatpak is compared with AppImage in §8 and is **not** part of the
+  first release: for this application it costs more than it buys (§8.3).
+- No Windows change: `scripts/build-win32.sh` and `scripts/release.sh
+  --win-only` keep working untouched. Moving Win32 onto the new CMake build
+  is a later, separate phase (see P8).
+
+## 0. Why this is needed (measured 2026-12-06, CachyOS, glibc 2.44)
+
+The current `build-native/` output cannot be shipped to anyone:
+
+| Evidence | Consequence |
+| --- | --- |
+| `grazraetsel` and `libFOX-2.0.so.2.0.0` need `GLIBC_2.44` | Ubuntu 24.04 is 2.39, Debian 12 is 2.36, Ubuntu 22.04 is 2.35: the binary does not even start |
+| `libjxl.so.0.13`, `libtiff.so.6`, `libjpeg.so.8`, `libwebp.so.7` | sonames only Arch ships in these versions; Ubuntu 24.04 has `libjxl.so.0.8` |
+| `libGL`, `libEGL`, `libwayland-egl` | GL is only used by `FXGLCanvas`, which this application never creates |
+| `FOX_PLATFORM=wayland` (single value per build) | on an X11 session the GUI cannot start at all |
+
+So the plan is, in this order: a real build system → prune the dependency set
+→ build two platform variants behind a dispatcher → package.
+
+## 1. Decisions
+
+| # | Decision | Rationale |
+| --- | --- | --- |
+| D1 | **CMake** at the repository root, `GNUInstallDirs`, full `install()` rules. No autotools. | FOX 2 is CMake and MuPDF is a hand-written `Makefile` with `OUT=`/`have_x11=` variables: `configure.ac` would only be an adapter. debhelper (`--buildsystem=cmake`), rpm (`%cmake`/`%cmake_build`/`%cmake_install`) and `PKGBUILD` all support CMake natively. `DESTDIR`, `--prefix`, `-j`, out-of-tree builds come for free. No `configure` shim wrapper — it confuses debhelper. |
+| D2 | **Disable every FOX feature this app does not use.** | Removes `libjxl`, `libtiff`, `libwebp`, `libcups`, `libGL`, `libEGL`, `libwayland-egl` from the dependency set; shrinks build deps in every recipe. |
+| D3 | **Two FOX builds (wayland + x11) and a dispatcher** at install time. | `FOX_PLATFORM` is compile-time. One binary cannot serve both session types, and "runs on Linux" must not silently mean "runs on Wayland sessions only". |
+| D4 | **No binary tarball.** | Package formats only. The AUR source `PKGBUILD` uses `git+… #tag=vX.Y.Z` with `submodules=1`; GitHub's auto tarballs do not contain submodules, so no archive has to be produced by hand. |
+| D5 | **In-app "Create Desktop Icon"/"Create Start Menu Entry" stays Windows-only.** On Linux the desktop entry and icons are installed by the package; the application installs nothing. | Under a package (and later under AppImage) an absolute path written by the app is wrong or stale. Deletes `desktopicon.cpp`'s non-Win32 half instead of maintaining it. |
+| D6 | Private FOX: `/usr/libexec/grazraetsel/<platform>/` with `RPATH=$ORIGIN`. | FOX 2 is packaged by no distribution (Debian ships FOX 1.6), so every package must carry it. A private dir avoids a clash with a future system FOX, keeps the two platform builds apart (same soname `libFOX-2.0.so.0`), and satisfies LGPL-3 replaceability because it stays a shared object. |
+| D7 | Build packages inside the oldest supported distro container. | Sets the glibc floor (Ubuntu 22.04 → glibc 2.35) and gives the exact sonames the package will link. This is the only way the `.deb` is installable everywhere current. |
+| D8 | **Files the app writes go to XDG locations, not `/tmp`.** Export for "Open in viewer" → `$XDG_CACHE_HOME/grazraetsel/`, log → `$XDG_STATE_HOME/grazraetsel/`. | `/tmp` is private to a Flatpak/snap sandbox, so the host PDF viewer could never open the exported file; `/tmp` is also cleared on boot, which loses the log exactly when it is needed. Doing this in P1 costs a helper file; doing it after the release means changing behaviour users have seen. Windows keeps `%TEMP%` (the zip is a plain directory, no sandbox). |
+
+## 2. Build system
+
+Root `CMakeLists.txt`, plus `cmake/FindMuPDF.cmake`.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/usr -DGRZ_DEPS=system
+cmake --build build -j"$(nproc)"
+DESTDIR="$pkgdir" cmake --install build
+```
+
+Options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `GRZ_DEPS` | `vendored` | `vendored`: consume the build trees of `extern/mupdf` and `extern/fox-toolkit-phase2` (built by the two scripts, never the network from CMake); `system`: `pkg-config fox-2.0` + `FindMuPDF`; `auto`: system when found, else vendored. |
+| `GRZ_PLATFORM` | `wayland` | The single FOX platform this configure run builds. P3 turns it into the list `GRZ_PLATFORMS=wayland;x11`. |
+| `GRZ_PORTABLE` | `OFF` | `ON` sets `RPATH=$ORIGIN` and skips the dispatcher (self-contained directory, used for AppImage). |
+| `GRZ_STRIP` | `ON` | strip the binaries in `Release` builds. |
+| `MUPDF_SRC`, `MUPDF_BUILD_DIR`, `FOX_BUILD_DIR` | `extern/…` | vendor tree locations; the same variables the shell scripts already use. |
+
+Notes:
+
+- FOX installs `fox-2.0.pc` and `fox-config`, but **no CMake package config**,
+  so `find_package(FOX)` is not possible — use `pkg_check_modules(FOX fox-2.0)`.
+- **MuPDF ships no CMake config either**, hence `cmake/FindMuPDF.cmake`:
+  pkg-config first, then `find_path mupdf/fitz.h` + `find_library mupdf`, with
+  the version read from `mupdf/fitz/version.h` when pkg-config is silent.
+  Vendored builds preset `MuPDF_LIBRARY`/`MuPDF_THIRD_LIBRARY` to the static
+  archives, exactly like `scripts/build-mupdf-linux.sh` produces them.
+- The dependency scripts stay authoritative: CMake **consumes** their output
+  and reports the exact command when something is missing. No
+  `ExternalProject`, no download, no configure-time sub-build — the two
+  chicken-and-egg problems (FOX's `fox-config` is generated during its own
+  configure, MuPDF's `OUT=` layout is not a CMake tree) simply do not arise.
+- `version.h`: `scripts/gen-version.sh` stays the single generator, wired as
+  `add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/version.h …)`. Add
+  `SOURCE_DATE_EPOCH` support for `APP_GIT_DATE` so `.deb`/`.rpm` builds stay
+  reproducible when built from a VCS checkout.
+
+Trap found while implementing (2026-12-06): on Arch, `GRZ_DEPS=system` links
+against `libmupdf.so.28.7`, which a `libcmark-gfm` upgrade left with
+unresolved symbols (`cmark_render_html_with_mem`, …) — the configure step
+cannot see that, only the link does. That is why the default is `vendored`:
+a developer build must not depend on a distro package being healthy, and a
+packager who writes `-DGRZ_DEPS=system` wants to know when it is not.
+
+## 3. Dependency pruning (D2)
+
+FOX side, passed to every FOX build:
+
+```
+-DFOX_BUILD_TESTS=OFF
+-DFOX_WITH_OPENGL=OFF     # GL is only used by FXGLCanvas (HAVE_EGL_H guards)
+-DFOX_WITH_JXL=OFF
+-DFOX_WITH_TIFF=OFF
+-DFOX_WITH_WEBP=OFF
+-DFOX_WITH_JP2=OFF        # already OFF upstream
+-DFOX_WITH_CUPS=OFF
+-DFOX_STRIP=ON
+```
+
+Kept on purpose: `JPEG`, `ZLIB`, `BZ2LIB`, `LZMA` (image/stream codecs FOX
+expects to have), and FreeType + fontconfig — the Wayland backend has no
+server-side fonts and X11 uses Xft, so glyph rendering depends on them.
+
+MuPDF side: unchanged, the existing flags in `scripts/build-mupdf-linux.sh`
+are already minimal (`mujs=no html=no extract=no HAVE_LIBCRYPTO=no
+HAVE_X11=no HAVE_GLUT=no`, `TOFU_*` font trimming).
+
+Expected `ldd` after the change — the allowed set for the shipped binary:
+
+```
+libFOX-2.0.so.0 (private)  libstdc++  libm  libc  libgcc_s
+libwayland-client  libxkbcommon  libfontconfig  libfreetype
+libjpeg  libpng16  libz  libbz2  liblzma
+[+ libX11 libXext libXcursor libXrender libXrandr libXfixes libXi libXft]  # x11 build only
+```
+
+Anything else (in particular `libjxl`, `libtiff`, `libwebp`, `libGL*`,
+`libEGL`, `libwayland-egl`) is a build regression and fails the check in P2.
+
+## 4. Two platform variants + dispatcher (D3)
+
+Install layout:
+
+```
+/usr/bin/grazraetsel                        POSIX sh dispatcher
+/usr/bin/pdfrip                             console driver, platform independent
+/usr/libexec/grazraetsel/wayland/grazraetsel       RPATH=$ORIGIN
+/usr/libexec/grazraetsel/wayland/libFOX-2.0.so.0*
+/usr/libexec/grazraetsel/x11/grazraetsel           RPATH=$ORIGIN
+/usr/libexec/grazraetsel/x11/libFOX-2.0.so.0*
+/usr/share/applications/grazraetsel.desktop  Exec=grazraetsel %f
+/usr/share/icons/hicolor/{16,22,24,32,48,64,128,256}x*/apps/grazraetsel.png
+/usr/share/doc/grazraetsel/{README.md,LICENCE.txt,NOTICE.md}
+```
+
+Each platform directory is fully self-contained (binary + FOX), so `$ORIGIN`
+alone resolves everything, no `RPATH` to any system path, and the same tree
+is directly usable as an AppImage payload.
+
+Dispatcher behaviour (`/usr/bin/grazraetsel`):
+
+1. `GRZ_PLATFORM=wayland|x11` forces a variant; anything else means auto.
+2. Auto: use `wayland` when `WAYLAND_DISPLAY` names an existing socket
+   (`$WAYLAND_DISPLAY` absolute, or `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY`
+   tested with `-S` — the variable alone is often stale), else `x11` when
+   `DISPLAY` is set.
+3. If the selected variant is missing but the other exists, run the other and
+   print one line to stderr naming the missing package.
+4. If neither applies, exit 1 with a message listing both variables — no
+   silent no-op.
+5. `exec` with `"$@"`: no extra process, argv and signals unchanged, drag and
+   drop and terminal use are unaffected.
+
+Packaging: one `grazraetsel` package containing both variants first (simple,
+works everywhere). If the size hurts, split into `grazraetsel` +
+`grazraetsel-wayland` / `grazraetsel-x11` with `Recommends:`/`Suggests:` — the
+dispatcher already copes with a missing variant, so the split is a
+packaging-only change.
+
+Alternative rejected: one binary `dlopen`ing both FOX libraries — identical
+soname, duplicate global symbols, no gain over a 20-line shell script.
+
+## 5. Desktop entry and the in-app shortcut feature (D5)
+
+- The package installs `packaging/grazraetsel.desktop` with
+  `Exec=grazraetsel %f`, `Icon=grazraetsel`, `MimeType=application/pdf;`,
+  `Categories=Graphics;Office;`, `Terminal=false`.
+- `src/desktopicon.cpp`: keep only the `#ifdef WIN32` half; drop the
+  `xdg-user-dir`, XDG-desktop and `gio set … trusted` code. Same for the
+  File-menu items in `src/mainwindow.cpp` (`#ifdef WIN32`).
+- Consequence to document: on Linux the menu entry comes with the package,
+  and there is no "put an icon on my desktop" action. `README.md` says so.
+- `Uhrturm_Graz.png` stays in `resources/icons/` as the icon source for the
+  hicolor sizes; the binary no longer needs a file next to itself on Linux.
+
+## 6. Runtime file locations (D8)
+
+Everything the application writes today is either in `%TEMP%`/`/tmp`
+(`src/mainwindow.cpp:onOpenViewer` exports `grazraetsel-pN-SERIAL.pdf`,
+`src/diag.cpp` writes `/tmp/grazraetsel.log`) or, on the Windows side, next to
+the executable. For packaged deployments the POSIX half moves to the
+directories the freedesktop spec defines for exactly this purpose:
+
+| Purpose | Path | Notes |
+| --- | --- | --- |
+| Exported PDF for "Open in viewer" | `$XDG_CACHE_HOME/grazraetsel/grazraetsel-p<page>-<pid>-<serial>.pdf`, default `~/.cache/grazraetsel/` | Cache is disposable by definition, so a stale file is not a bug. Must stay **inside `$HOME`** so a sandboxed app and the host viewer both see it. |
+| Diagnostic log | `$XDG_STATE_HOME/grazraetsel/grazraetsel.log`, default `~/.local/state/grazraetsel/` | Survives a reboot, which `/tmp` does not — the log exists to explain a crash after the fact. |
+| Theme selection | unchanged: FOX `FXRegistry` → `$XDG_CONFIG_HOME/fox.rc` (verified in `lib/FXRegistry.cpp`) | already correct for packaging, nothing to do |
+
+Rules for the helper (`src/paths.{h,cpp}`, POSIX only, no FOX types so the
+console driver can use it):
+
+- Honour `XDG_CACHE_HOME` / `XDG_STATE_HOME` only when the value is an
+  absolute path, as the spec requires; otherwise fall back to the `$HOME`
+  default.
+- Create the directory on demand with mode `0700`; if that fails, fall back to
+  `FXSystem::getTempDirectory()` instead of failing the export.
+- If `$HOME` is unset and no XDG variable is usable, keep the temp fallback
+  and do not treat it as an error.
+- Prune `grazraetsel-p*.pdf` older than 24 h once per run, best effort, errors
+  ignored: a cache nobody empties becomes a leak.
+- Windows (`#ifdef WIN32`): unchanged, `%TEMP%` via `FXSystem::getTempDirectory()`;
+  `paths.cpp` is not compiled into the Win32 build.
+
+Nothing else changes: the exported PDF is still handed to `xdg-open`, still
+written fresh on every click (the `serial` counter and its comment in
+`onOpenViewer` stay — the Windows reason for it is joined by a POSIX one: the
+previous export may still be open in the viewer and gets replaced, not
+truncated in place).
+
+## 7. Packaging recipes
+
+```
+packaging/grazraetsel.desktop
+packaging/debian/{control,rules,install,copyright,changelog,source/format}
+packaging/rpm/grazraetsel.spec
+packaging/arch/PKGBUILD
+```
+
+| Target | Recipe |
+| --- | --- |
+| `.deb` | `%:  dh $@ --buildsystem=cmake --builddirectory=build`; `Build-Depends: cmake, debhelper-compat (= 13), libwayland-dev, libxkbcommon-dev, wayland-protocols, libx11-dev, libxext-dev, libxft-dev, libxrender-dev, libxrandr-dev, libxcursor-dev, libxfixes-dev, libxi-dev, libfontconfig1-dev, libfreetype-dev, libjpeg-dev, libpng-dev, zlib1g-dev, libbz2-dev, liblzma-dev, libmupdf-dev` |
+| `.rpm` | `%build %cmake -DGRZ_DEPS=system …` / `%cmake_build` / `%install %cmake_install` / `%files …`; `BuildRequires:` same set, rpm names (`wayland-devel`, `libxkbcommon-devel`, `mupdf-devel`, …) |
+| AUR | `source=('grazraetsel-::git+https://github.com/<user>/grazraetsel.git#tag=v$pkgver' 'submodules=1')`, `makedepends=(cmake git wayland-protocols …)`, `build()` = the three CMake lines, `package()` with `DESTDIR="$pkgdir"` |
+
+Cross-cutting rules for all three:
+
+- `GRZ_DEPS=system` and **no network in `build()`** (except AUR, which builds
+  FOX from the submodule; there `network` is allowed but the FOX build must be
+  pinned to the tagged submodule commit).
+- Respect `DESTDIR`, `CMAKE_BUILD_TYPE`, `CFLAGS`/`CXXFLAGS`/`LDFLAGS` from
+  the environment, `-j` and `SOURCE_DATE_EPOCH`.
+- `License:` is **AGPL-3.0-or-later**, not BSD-3 (see §10). The Debian
+  `copyright` file separates: app source BSD-3, MuPDF AGPL-3.0, FOX LGPL-3.0,
+  icon CC-BY-SA-4.0.
+
+## 8. AppImage vs Flatpak (the "download it and run" formats)
+
+Both solve the same problem — a user who does not want to care about their
+package manager — but they solve it in opposite ways: AppImage bundles the
+*application*, Flatpak bundles the *runtime* and downloads the application
+into it.
+
+### 8.1 AppImage
+
+One file on the release page: download, `chmod +x`, run. No install step, no
+root, no package manager, no runtime to fetch, nothing registered in the
+system. Closest to the current Windows zip: the release asset *is* the
+application.
+
+Costs: no menu entry (unless the user has `appimaged`), no updates, no
+sandbox, no discovery, and the glibc floor plus every library is our problem —
+which we already accepted in D7 (`ubuntu:22.04` container, glibc 2.35).
+
+### 8.2 Flatpak
+
+`flatpak install` (Flathub, or our own repo via a `.flatpakref` hosted on the
+GitHub release), menu entry exported automatically, `flatpak update`, AppStream
+metadata in the store, and the runtime (`org.freedesktop.Platform`) supplies
+**glibc, libwayland, libxkbcommon, fontconfig, libX11** — which removes the
+entire portability problem of §0 and the D7 container dance. On immutable
+distros (Fedora Silverblue, openSUSE MicroOS, Endless) it is the only channel
+that works at all.
+
+Costs for *this* application:
+
+| Cost | Detail |
+| --- | --- |
+| The sandbox vs FOX's own file dialog | FOX draws `FXFileDialog` itself and knows nothing about XDG Desktop Portals. Without `--filesystem=home;/media` the user sees only the app's own directories, so the sandbox has to be opened up anyway: the isolation becomes partial, the file access keeps working exactly as today. |
+| "Open in viewer" | The cropped PDF is written to a temp file and handed to `xdg-open`. Inside the sandbox that file must be reachable by the *host* viewer, so the temp location has to move to a shared path (`$HOME/.cache/grazraetsel/`, covered by the `home` permission) or go through the document portal. Code change, must be tested — the detail that breaks silently if forgotten. |
+| Drag and drop | Dropping a PDF from the host file manager into a sandboxed window is restricted to visible paths; needs testing, unlike AppImage where it is unchanged. |
+| Build | Flathub builds on their infrastructure with pinned sources and no network: the MuPDF tarball needs a `sha256`, FOX comes from the tagged submodule. One `archive` source plus one `git` source, `GRZ_DEPS=vendored`. Plus AppStream metainfo XML, screenshots, a 256 px icon and a reverse-DNS app ID (`io.github.<user>.Grazraetsel` avoids owning a domain). |
+| Size | Installed ~110 MB (runtime shared with other apps); AppImage is a single file of that order too, so no real difference. |
+| Review | Flathub review takes days per release; a self-hosted `.flatpakref` on the GitHub release avoids that, but the user must already have Flatpak. |
+
+### 8.3 Recommendation
+
+**Ship AppImage first, keep Flatpak as an optional later phase.** Reasons:
+
+1. deb + rpm + AUR + AppImage already covers install-on-every-distro *and*
+   download-and-run; Flatpak's unique additions are updates, sandboxing and
+   store discovery, none of which this application needs badly (it opens local
+   PDFs and writes local PDFs, no network, no accounts).
+2. AppImage reuses §4 unchanged — `AppRun` *is* the dispatcher — so it is
+   nearly free once P3 exists. Flatpak needs a source-pinned recipe, AppStream
+   metadata and the two code changes above.
+3. The one real argument for Flatpak is immutable distros. Revisit it (as P9)
+   if release downloads show users there, or if AppImage users ask for a menu
+   entry and updates.
+
+### 8.4 AppImage variants (P5)
+
+Options considered:
+
+| Option | Result |
+| --- | --- |
+| **X11-only AppImage** | Bad: on a pure Wayland session with no Xwayland the app cannot start; the majority of current desktops are Wayland. |
+| **Wayland-only AppImage** | Correct on the target platforms, breaks X11 sessions (XFCE/MATE/Cinnamon, GNOME on Xorg). |
+| **Two AppImages** (`…-wayland.AppImage`, `…-x11.AppImage`) | Works, but the user has to know their session type — a support burden. |
+| **One AppImage with both variants + the dispatcher as `AppRun`** | **Recommended.** Reuses §4 unchanged: `AppRun` *is* the dispatcher, `$APPDIR/usr/libexec/grazraetsel/{wayland,x11}/`. |
+
+Measured size decides: if both variants fit in ~40–50 MB (after
+`GRZ_STRIP=ON`), ship one AppImage; otherwise ship two and name them for the
+session type. `GRZ_PORTABLE=ON` produces the payload without the `/usr`
+dispatcher, and `appimagetool` packages it; no `linuxdeploy` needed since we
+control both dependencies.
+
+## 9. CI (GitHub Actions)
+
+`.github/workflows/release.yml`, triggered on `v*` tags, matrix over
+containers — jobs run in the container so the glibc floor is explicit:
+
+| Job | Container | Artifact |
+| --- | --- | --- |
+| `deb` | `ubuntu:22.04` | `grazraetsel-1.0.0-amd64.deb` |
+| `rpm` | `fedora:41` | `grazraetsel-1.0.0-1.x86_64.rpm` |
+| `appimage` | `ubuntu:22.04` | `GRAZWORTRÄTSEL-Ripper-1.0.0-x86_64.AppImage` |
+| `win64` | existing `scripts/release.sh --win-only` on Wine | `grazraetsel-1.0.0-win64.zip` (unchanged) |
+| `check` | `ubuntu:22.04`, `debian:12`, `fedora:41`, `archlinux` | `cmake --build` + `pdfrip` smoke test in the oldest and newest supported distro |
+
+All jobs upload to the GitHub Release with `softprops/action-gh-release` plus
+`sha256sum` files. AUR is maintained outside CI (AUR is a git repo per
+package); the workflow prints the `pkgver` bump reminder instead.
+
+## 10. Licence
+
+Static MuPDF makes the **distributed binary AGPL-3.0**: that is now package
+metadata (`License: AGPL-3.0-or-later`), not just a README footnote. Each
+package carries `LICENCE.txt`, `NOTICE.md` and the MuPDF source offer;
+`NOTICE.md` gains the exact corresponding-source URL for the released version.
+FOX stays a shared object in a private dir (LGPL-3, replaceable). This does
+not change the app's own BSD-3 source licence.
+
+## 11. Phases and acceptance criteria
+
+**P1 — CMake build + install, and XDG file locations**
+- [ ] `cmake -S . -B build -DGRZ_DEPS=system -DGRZ_PLATFORMS=wayland` builds `grazraetsel` and `pdfrip`
+- [ ] `DESTDIR=/tmp/stage cmake --install build` creates the §4 layout
+- [ ] `/tmp/stage/usr/bin/pdfrip` runs from the staged tree
+- [x] `src/paths.{h,cpp}` added; `onOpenViewer` writes to `$XDG_CACHE_HOME/grazraetsel/`, `diagPath()` reports the log under `$XDG_STATE_HOME/grazraetsel/`
+- [x] verified with `XDG_CACHE_HOME`/`XDG_STATE_HOME` set to a scratch dir (dirs created `0700`), with them unset (→ `~/.cache`, `~/.local/state`), with a relative value (→ ignored, spec-conformant) and with `$HOME` unset (→ empty, callers fall back to the temp directory); `pruneExports()` checked against old/fresh/foreign files and against a missing and an unreadable directory
+- [x] GUI started on headless sway writes `$XDG_STATE_HOME/grazraetsel/grazraetsel.log`, nothing in `/tmp`
+- [ ] "Open in viewer" clicked once against a real PDF (needs `sample_data/`, which is not in the repository) and a file left open in the viewer
+- [x] `scripts/build-linux-wayland.sh` and `scripts/build-win32.sh` still build (Win32 must not compile `paths.cpp`)
+- [ ] `scripts/build-linux-wayland.sh` becomes a thin wrapper or is removed; `README.md` build section updated
+
+**P2 — dependency pruning**
+- [ ] FOX built with the §3 flags; `ldd` matches the allowed set exactly
+- [ ] `nm -D` still resolves; GUI starts on a Wayland session (sway) with themes and fonts intact
+- [ ] documented in `README.md` under "Binary size"
+
+**P3 — x11 variant + dispatcher**
+- [ ] both variants built in one `cmake --build`
+- [ ] dispatcher tested: Wayland session, Xvfb-only, `GRZ_PLATFORM` override, missing-variant fallback, no session at all
+- [ ] `scripts/linux-gui-smoke.sh` (Xvfb + `tools/xinject` for X11, headless sway for Wayland, same pattern as `scripts/wine-gui-smoke.sh`) captures a screenshot of both variants
+
+**P4 — packaging**
+- [ ] `dpkg-deb -c` / `rpm -qlp` / `namcap` clean; install and launch on a clean `ubuntu:22.04` and `fedora` container
+- [ ] `.deb`/`.rpm` pass `lintian`/`rpmlint` without errors
+- [ ] AUR `PKGBUILD` builds `makepkg -si` in a clean chroot (`extra-x86_64-build`)
+
+**P5 — AppImage**
+- [ ] one AppImage runs on `ubuntu:24.04` Wayland **and** on an Xvfb X11 session
+- [ ] `--appimage-extract-and-run` works (no FUSE required)
+- [ ] "Open in viewer" from the AppImage reaches the host viewer (the export lands in `~/.cache/grazraetsel/`, which the host can read)
+
+**P6 — CI**
+- [ ] tag push produces `.deb`, `.rpm`, AppImage, `win64.zip` and checksums on the release page
+
+**P7 — documentation**
+- [ ] `README.md`: "Releasing (Windows)" → "Releasing"; drop the `.tar.gz` TODO, document packages, the dispatcher, `GRZ_PLATFORM`, and Wayland/X11 support
+- [ ] `scripts/release.sh`: remove the `--linux` "not implemented" stub, wire it to the container build; delete the tar.gz paragraph
+- [ ] this document marked `Status: implemented`, with the numbers actually measured
+
+**P8 — optional later**
+- [ ] MinGW toolchain file so the same CMake builds `grazraetsel.exe`, and `scripts/release.sh --win-only` uses it (single build system for all targets)
+
+**P9 — optional later: Flatpak**
+- [ ] `packaging/flatpak/io.github.<user>.Grazraetsel.yml` (sources pinned: MuPDF `archive` + FOX `git`), AppStream metainfo, 256 px icon
+- [ ] `--filesystem=home;/media`, temp PDF for "Open in viewer" in `$HOME/.cache/grazraetsel/`
+- [ ] verified: file open from home and from removable media, drag and drop from the host, "Open in viewer" reaching the host viewer, both sessions
+- [ ] decide Flathub submission vs a self-hosted `.flatpakref` on the GitHub release
+
+## 12. Open questions
+
+1. **`libmupdf-dev` availability.** If a target distro has no MuPDF package
+   (or only a version with the wrong API), that recipe falls back to
+   `GRZ_DEPS=vendored` and builds MuPDF from source — slower but identical
+   output. Decide per target in P4.
+2. **FOX in distributions.** If FOX 2 ever gets packaged, switch that target to
+   `GRZ_DEPS=system` and drop the private dir; nothing else changes.
+3. **Split packages** (`grazraetsel-wayland`/`-x11`) only if the single package
+   is too large.
+4. **`GRZ_PLATFORM` name** — three letters of polish are cheap now and
+   expensive after the first release; confirm before P3.
+5. **Flatpak: Flathub or self-hosted?** A `.flatpakref` on the GitHub release
+   needs no review and no app ID beyond `io.github.<user>.Grazraetsel`, but
+   only reaches users who already have Flatpak. Flathub reaches everyone and
+   takes a review cycle per release.
