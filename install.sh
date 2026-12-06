@@ -195,6 +195,12 @@ if [ "$prefix_kind" = local ]; then
     *) echo "   note    : $prefix/bin is not on your PATH" ;;
   esac
 fi
+# The FOX library used to live in <prefix>/lib/grazraetsel before the two
+# platform variants moved to libexec/grazraetsel/<platform>/.
+if [ -d "$prefix/lib/grazraetsel" ]; then
+  echo "   note    : $prefix/lib/grazraetsel is from an older layout and is"
+  echo "             not used any more: rm -rf $prefix/lib/grazraetsel"
+fi
 if [ -n "$(pgrep -x plasmashell 2>/dev/null)" ]; then
   echo "   note    : Plasma is running; restart it (or log in again) if the"
   echo "             menu still shows the old icon: systemctl --user restart"
