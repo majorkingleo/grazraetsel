@@ -47,7 +47,7 @@ Defaults come from `bin/crop_riddle.py`:
 | `grazraetsel.exe` | the GUI |
 | `pdfrip.exe` | console driver, useful for scripting and verification |
 | `libFOX-2.0.dll` | FOX 2 runtime (LGPL) |
-| `libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll` | MinGW-w64 runtime |
+| the MinGW-w64 runtime DLLs the binaries import (`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`, plus `zlib1.dll`/`libjpeg-62.dll` when the MinGW sysroot provides them) | MinGW-w64 runtime |
 | `Uhrturm_Graz.ico` | icon for the desktop/start menu shortcuts |
 
 MuPDF is linked statically. Copy the whole directory to the Windows machine
@@ -112,28 +112,32 @@ remembered; `--theme` only overrides it for that run.
 
 ## Building
 
-Cross-compiled from Linux with MinGW-w64. Two vendored dependencies are built
-once, in place and never committed (see `.gitignore`):
+Cross-compiled from Linux with MinGW-w64, by the same CMake build that
+produces the Linux binaries — the only difference is the toolchain file and
+`GRZ_PLATFORMS=win32`. Two vendored dependencies are built once, in place and
+never committed (see `.gitignore`):
 
 ```bash
-# 1. MuPDF for Windows, statically; the source tarball is downloaded into
-#    extern/mupdf automatically when it is missing
-scripts/build-mupdf-mingw.sh
-
-# 2. FOX 2 DLL + import library
-extern/fox-toolkit-phase2/scripts/build-fox2-mingw-cross.sh --cmake --release
-
-# 3. The application
-scripts/build-win32.sh
+scripts/build-win32.sh --deps     # MuPDF, FOX 2 and the application
+scripts/build-win32.sh            # rebuild the application only
+scripts/build-win32.sh --check    # toolchain and dependencies only
 ```
 
-`scripts/fetch-mupdf.sh` does the download on its own (`--force` replaces an
-existing tree, `MUPDF_VERSION`/`MUPDF_URL` pick another release). It is called
-by both MuPDF build scripts; no manual `curl` step is needed.
+`--deps` runs `scripts/build-mupdf-mingw.sh` (which downloads the MuPDF source
+when it is missing; `scripts/fetch-mupdf.sh` does the download on its own,
+`--force` replaces an existing tree) and `scripts/build-fox2.sh --platform
+win32`. The FOX cross build generates its icon table with a `reswrap` compiled
+for the build host, so no Wine and no emulator are involved.
 
-Requirements: `x86_64-w64-mingw32-g++`, plus `curl` or `wget`, `tar` and the
-usual build tools. Ghostscript and Poppler are only used to verify the output,
-never shipped.
+`build-win32/` is the result of `cmake --install`: the exes, the DLLs they
+import, the icon and the documentation — the portable directory that the zip
+contains. Which DLLs that is depends on the MinGW installation
+(`scripts/check-win32-dlls.sh` reads it from the binaries and fails the build
+if something is missing).
+
+Requirements: `x86_64-w64-mingw32-g++`, `cmake`, `ninja`, a C++ compiler for
+the host, plus `curl` or `wget`, `tar` and the usual build tools. Ghostscript
+and Poppler are only used to verify the output, never shipped.
 
 ### Native Linux (Wayland)
 
