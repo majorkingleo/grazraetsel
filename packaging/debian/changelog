@@ -13,7 +13,7 @@ grazraetsel (1.1.0) unstable; urgency=medium
     temp directory, so a sandboxed package can still hand a PDF to the viewer.
   * The About box shows the project page.
 
- -- Martin Oberzalek <kingleo@gmx.at>  Sat, 13 Dec 2026 00:30:00 +0100
+ -- Martin Oberzalek <kingleo@gmx.at>  Sun, 13 Dec 2026 00:30:00 +0100
 
 grazraetsel (1.0.0) unstable; urgency=medium
 
