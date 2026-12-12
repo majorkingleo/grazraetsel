@@ -49,11 +49,11 @@ override_dh_auto_build:
 	dh_auto_build
 	BUILD_DIR=build/debian scripts/check-deps.sh
 
-# The FOX library is a private copy in /usr/lib/grazraetsel/: other packages
-# must not depend on it, so no shlibs entry - and the ldconfig trigger that
-# dh_makeshlibs would add for it is noise.
+# Nothing here is a library other packages could link against: the FOX copy is
+# private (it sits below <libdir>/grazraetsel/, the multiarch directory dh
+# passes as CMAKE_INSTALL_LIBDIR) and MuPDF is linked statically. So no shlibs
+# file and no ldconfig trigger - dh_makeshlibs has nothing to do.
 override_dh_makeshlibs:
-	dh_makeshlibs --exclude=usr/lib/grazraetsel
 
 override_dh_auto_install:
 	dh_auto_install -- prefix=/usr

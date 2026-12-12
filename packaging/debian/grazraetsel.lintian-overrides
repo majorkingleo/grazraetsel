@@ -1,23 +1,28 @@
 # Override format for lintian 2.114 (Ubuntu 22.04): "<package> binary: <tag>
 # <context>", the context without brackets.
 #
+# The paths are the amd64 multiarch ones, which is what debhelper passes as
+# CMAKE_INSTALL_LIBDIR and where the private FOX library ends up. Building this
+# recipe for another architecture would need the paths adapted; the container
+# only builds amd64.
+#
 # MuPDF links its own copies of FreeType, lcms2, libjpeg and OpenJPEG
 # statically. That is how MuPDF builds by default and what makes the package
 # independent of the MuPDF version a distribution ships; building against the
 # system libraries is not an option on Ubuntu 22.04, which stops at MuPDF 1.19
 # and lacks APIs this application uses.
 grazraetsel binary: embedded-library freetype usr/bin/pdfrip
-grazraetsel binary: embedded-library freetype usr/lib/grazraetsel/wayland/grazraetsel
-grazraetsel binary: embedded-library freetype usr/lib/grazraetsel/x11/grazraetsel
+grazraetsel binary: embedded-library freetype usr/lib/x86_64-linux-gnu/grazraetsel/wayland/grazraetsel
+grazraetsel binary: embedded-library freetype usr/lib/x86_64-linux-gnu/grazraetsel/x11/grazraetsel
 grazraetsel binary: embedded-library lcms2 usr/bin/pdfrip
-grazraetsel binary: embedded-library lcms2 usr/lib/grazraetsel/wayland/grazraetsel
-grazraetsel binary: embedded-library lcms2 usr/lib/grazraetsel/x11/grazraetsel
+grazraetsel binary: embedded-library lcms2 usr/lib/x86_64-linux-gnu/grazraetsel/wayland/grazraetsel
+grazraetsel binary: embedded-library lcms2 usr/lib/x86_64-linux-gnu/grazraetsel/x11/grazraetsel
 grazraetsel binary: embedded-library libjpeg usr/bin/pdfrip
-grazraetsel binary: embedded-library libjpeg usr/lib/grazraetsel/wayland/grazraetsel
-grazraetsel binary: embedded-library libjpeg usr/lib/grazraetsel/x11/grazraetsel
+grazraetsel binary: embedded-library libjpeg usr/lib/x86_64-linux-gnu/grazraetsel/wayland/grazraetsel
+grazraetsel binary: embedded-library libjpeg usr/lib/x86_64-linux-gnu/grazraetsel/x11/grazraetsel
 grazraetsel binary: embedded-library openjpeg usr/bin/pdfrip
-grazraetsel binary: embedded-library openjpeg usr/lib/grazraetsel/wayland/grazraetsel
-grazraetsel binary: embedded-library openjpeg usr/lib/grazraetsel/x11/grazraetsel
+grazraetsel binary: embedded-library openjpeg usr/lib/x86_64-linux-gnu/grazraetsel/wayland/grazraetsel
+grazraetsel binary: embedded-library openjpeg usr/lib/x86_64-linux-gnu/grazraetsel/x11/grazraetsel
 
 # No man pages yet: both programs are documented in
 # /usr/share/doc/grazraetsel/README.md and print usage with --help.

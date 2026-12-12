@@ -28,20 +28,25 @@ dpkg -L grazraetsel | sed '/^\/\.$/d;/^\/usr$/d;/^\/usr\/bin$/d;/^\/usr\/lib$/d;
 echo "== checks =="
 [ -x /usr/bin/grazraetsel ] && ok "launcher installed" || bad "no /usr/bin/grazraetsel"
 [ -x /usr/bin/pdfrip ] && ok "pdfrip installed" || bad "no /usr/bin/pdfrip"
-for variant in wayland x11; do
-  [ -x "/usr/lib/grazraetsel/$variant/grazraetsel" ] &&
-    ok "$variant variant installed" || bad "$variant variant missing"
-done
 
-if command -v ldd >/dev/null 2>&1; then
-  missing=$(ldd /usr/lib/grazraetsel/wayland/grazraetsel |
-            grep 'not found' || true)
-  [ -z "$missing" ] && ok "no unresolved shared libraries" ||
-    bad "unresolved: $missing"
-  missing=$(ldd /usr/lib/grazraetsel/x11/grazraetsel |
-            grep 'not found' || true)
-  [ -z "$missing" ] && ok "x11 variant resolves" || bad "x11 unresolved: $missing"
-fi
+# The variants live below the library directory debhelper passed as
+# CMAKE_INSTALL_LIBDIR, which on Debian is the multiarch one.
+variantdir=
+for candidate in /usr/lib/*/grazraetsel /usr/lib/grazraetsel; do
+  [ -d "$candidate" ] && { variantdir=$candidate; break; }
+done
+[ -n "$variantdir" ] && ok "variants in $variantdir" || bad "no variant directory"
+
+for variant in wayland x11; do
+  binary="$variantdir/$variant/grazraetsel"
+  if [ -x "$binary" ]; then
+    ok "$variant variant installed"
+    missing=$(ldd "$binary" | grep 'not found' || true)
+    [ -z "$missing" ] && ok "$variant resolves" || bad "$variant unresolved: $missing"
+  else
+    bad "$variant variant missing ($binary)"
+  fi
+done
 
 # pdfrip without arguments prints its usage and exits 1.
 if /usr/bin/pdfrip >/tmp/pdfrip.out 2>&1; then
