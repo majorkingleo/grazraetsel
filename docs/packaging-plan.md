@@ -413,9 +413,12 @@ not change the app's own BSD-3 source licence.
 - [ ] the chroot build cannot run in this Docker setup: `mkarchroot` fails with `unshare: unshare failed: Operation not permitted` under the default profile, and with `--privileged` it gets past that and then dies on `pacstrap`'s bind mounts. It has to run on an Arch host (`extra-x86_64-build` in a checkout with `dist/` mounted); the script is written for exactly that
 
 **P5 — AppImage**
-- [ ] one AppImage runs on `ubuntu:24.04` Wayland **and** on an Xvfb X11 session
-- [ ] `--appimage-extract-and-run` works (no FUSE required)
-- [ ] "Open in viewer" from the AppImage reaches the host viewer (the export lands in `~/.cache/grazraetsel/`, which the host can read)
+- [x] one AppImage (`GRAZWORTRÄTSEL-Ripper-1.0.0-x86_64.AppImage`, 18 MB) with both variants and the launcher as `AppRun`: `AppRun` is a symlink to `usr/bin/grazraetsel`, and the launcher resolves its own location, so the AppDir reuses the install tree unchanged - no second dispatcher
+- [x] built in `ubuntu:22.04` (`packaging/container/appimage.Dockerfile`, appimagetool downloaded there and pinned by URL), payload checked by `scripts/check-deps.sh` before packaging
+- [x] `--appimage-extract-and-run` works without FUSE, verified in a clean `ubuntu:24.04`: the launcher reports the missing session instead of crashing, both variants resolve, `pdfrip` runs from the payload, desktop file and `.DirIcon` are in place
+- [x] GUI verified end to end on this host: headless sway (Wayland, 1594 distinct colours) and Xvfb (X11, 755 distinct colours, window 940x720 mapped), both started through `AppRun`
+- [x] the AppImage bundles the FOX library but not the graphics stack (libwayland-client, libX11, fontconfig, FreeType, zlib, bzip2, liblzma, libjpeg are the host's): a bundle must match the host compositor and font setup. `verify-appimage.sh` installs them into the bare container first, and a desktop installation has them anyway
+- [ ] "Open in viewer" from the AppImage reaches the host viewer (the export lands in `~/.cache/grazraetsel/`, which the host can read) - needs a real PDF and a viewer, like the open P1 item
 
 **P6 — CI**
 - [ ] tag push produces `.deb`, `.rpm`, AppImage, `win64.zip` and checksums on the release page

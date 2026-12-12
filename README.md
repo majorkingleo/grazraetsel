@@ -85,6 +85,10 @@ scripts/build-linux.sh --install /usr/local # needs write access
 | `share/icons/hicolor/<size>/apps/grazraetsel.png` | launcher icons, 16 to 256 px |
 | `share/doc/grazraetsel/` | README, licences, version |
 
+`scripts/linux-gui-smoke.sh` installs into a scratch prefix and starts the
+launcher once on a headless sway and once on an Xvfb, capturing
+`build-logs/linux-smoke/{wayland,x11}.png`.
+
 Nothing else is written outside that prefix: "Open in viewer" exports to
 `$XDG_CACHE_HOME/grazraetsel/` and the diagnostic log goes to
 `$XDG_STATE_HOME/grazraetsel/`, both defaulting to `~/.cache` and
