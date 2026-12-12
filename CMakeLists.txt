@@ -251,14 +251,25 @@ else()
 endif()
 
 # ---- version header ---------------------------------------------------------
+# The about box names the exact build, so the header carries the commit and its
+# date. It is checked on every build: a commit changes neither VERSION.txt nor
+# the script, so a timestamp-based dependency would keep a stale "-dirty" id
+# forever. gen-version.sh rewrites the file only when the content differs, so
+# this costs a git call and no recompilation.
 set(GRZ_VERSION_HEADER "${CMAKE_BINARY_DIR}/version.h")
-add_custom_command(
-  OUTPUT "${GRZ_VERSION_HEADER}"
+if(EXISTS "${CMAKE_BINARY_DIR}/CMakeCache.txt")
+  # exists already for the sources below
+else()
+  execute_process(
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/gen-version.sh"
+            "${GRZ_VERSION_HEADER}"
+    OUTPUT_QUIET)
+endif()
+add_custom_target(grz_version_header
   COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/gen-version.sh"
           "${GRZ_VERSION_HEADER}"
-  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION.txt"
-          "${CMAKE_CURRENT_SOURCE_DIR}/scripts/gen-version.sh"
-  COMMENT "Generating version.h"
+  BYPRODUCTS "${GRZ_VERSION_HEADER}"
+  COMMENT "Checking version.h"
   VERBATIM)
 
 # ---- sources ----------------------------------------------------------------
@@ -304,7 +315,8 @@ target_link_options(pdfrip PRIVATE -Wl,--gc-sections ${GRZ_STRIP_FLAG})
 # directory, so $ORIGIN resolves the FOX library next to it.
 foreach(platform IN LISTS GRZ_PLATFORMS)
   set(target "grazraetsel_${platform}")
-  add_executable(${target} ${GRZ_GUI_SOURCES} "${GRZ_VERSION_HEADER}")
+  add_executable(${target} ${GRZ_GUI_SOURCES})
+  add_dependencies(${target} grz_version_header)
   # Both binaries are called grazraetsel, so they need separate output dirs.
   set_target_properties(${target} PROPERTIES
     OUTPUT_NAME grazraetsel
