@@ -73,9 +73,13 @@ jobs:
       - name: toolchain
         run: |
           sudo apt-get update
+          # build-essential and cmake are needed for the two vendored
+          # dependencies: MuPDF builds with its own Makefile, FOX with CMake.
           sudo apt-get install -y --no-install-recommends \
+            build-essential \
             g++-mingw-w64-x86-64-posix \
             mingw-w64-tools \
+            cmake \
             ninja-build \
             pkg-config \
             curl \

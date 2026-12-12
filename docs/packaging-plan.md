@@ -433,8 +433,23 @@ not change the app's own BSD-3 source licence.
 - [x] `scripts/release.sh`: `--linux` and `--all` build through `scripts/build-package.sh`; the "not implemented" stub and the `.tar.gz` paragraph are gone, and no-argument runs still mean "Windows only" but now say so
 - [x] this document marked implemented, with the numbers measured along the way
 
-**P8 — optional later**
-- [ ] MinGW toolchain file so the same CMake builds `grazraetsel.exe`, and `scripts/release.sh --win-only` uses it (single build system for all targets)
+**P8 — the Windows build joins the same CMake**
+- [x] `cmake/toolchain-mingw-w64.cmake` (Arch/Ubuntu sysroot at
+      `/usr/x86_64-w64-mingw32`, Fedora at `…/sys-root/mingw`, both detected)
+- [x] `scripts/build-fox2.sh --platform win32`: builds FOX with the toolchain,
+      and generates the library's icon table with a **host** `reswrap` -
+      `reswrap.cpp` compiles standalone, so it needs no FOX build, no Wine and
+      no emulator. FOX's own rule would run its cross-compiled `reswrap.exe`;
+      that target is built (never executed), the table is generated with the
+      host tool, and only then is the library built. Verified on this host:
+      `libFOX-2.0.dll` (3.9 MB) plus its import library, no Wine involved
+- [ ] `GRZ_PLATFORMS=win32` in the application's CMake: `grazraetsel.exe`,
+      `pdfrip.exe`, the `.rc` with the embedded icon, and the portable install
+      layout the zip needs
+- [ ] `scripts/build-win32.sh` becomes a CMake wrapper; `scripts/release.sh
+      --win-only` stages from `cmake --install` instead of copying by hand
+- [ ] the `win64` CI job uses this path in a Fedora container (packaged
+      zlib/libjpeg for MinGW, no cross-compiling), which also settles HPCON
 
 **P9 — optional later: Flatpak**
 - [ ] `packaging/flatpak/io.github.<user>.Grazraetsel.yml` (sources pinned: MuPDF `archive` + FOX `git`), AppStream metainfo, 256 px icon
