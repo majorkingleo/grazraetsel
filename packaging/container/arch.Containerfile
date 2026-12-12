@@ -32,11 +32,17 @@ RUN pacman -Syu --noconfirm --needed \
       libxi \
       pacman-contrib \
       namcap \
+      devtools \
+      sudo \
     && pacman -Scc --noconfirm
 
-# makepkg must not run as root; everything under /work belongs to the builder.
+# makepkg and devtools' *-build wrappers refuse to run as root, so the image
+# carries a builder user with passwordless sudo (devtools needs root for
+# mkarchroot only). Everything under /work belongs to that user.
 RUN useradd --create-home --shell /bin/bash builder \
     && mkdir -p /work \
-    && chown builder:builder /work
+    && chown builder:builder /work \
+    && printf 'builder ALL=(ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/builder \
+    && chmod 0440 /etc/sudoers.d/builder
 
 WORKDIR /src

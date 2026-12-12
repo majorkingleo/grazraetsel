@@ -17,6 +17,8 @@
 #   --engine NAME    docker or podman (default: whatever is installed)
 #   --no-cache       build the image without the Docker layer cache
 #   --rebuild-image  rebuild the image even if it exists
+#   --chroot         Arch only: build through devtools' clean chroot instead of
+#                    makepkg in the container (what an AUR user runs)
 #   --shell          start a shell in the container instead of building
 #   -h, --help       show this help
 #
@@ -35,6 +37,7 @@ engine=${ENGINE:-}
 no_cache=no
 rebuild_image=no
 shell_only=no
+use_chroot=no
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -46,6 +49,7 @@ while [ $# -gt 0 ]; do
       engine=$2; shift ;;
     --no-cache) no_cache=yes ;;
     --rebuild-image) rebuild_image=yes ;;
+    --chroot) use_chroot=yes ;;
     --shell) shell_only=yes ;;
     -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "error: unknown option '$1'" >&2; exit 2 ;;
@@ -142,6 +146,11 @@ for target in "${target_list[@]}"; do
   # is native and builds from the tree.
   make_tarball
   script="$CONTAINERS/build-$target.sh"
+  if [ "$use_chroot" = yes ]; then
+    [ "$target" = arch ] ||
+      { echo "error: --chroot only exists for Arch (devtools)" >&2; exit 1; }
+    script="$CONTAINERS/build-arch-chroot.sh"
+  fi
   [ -f "$script" ] || { echo "error: missing $script" >&2; exit 1; }
   if [ "$shell_only" = yes ]; then
     echo "==> shell in $(image_name "$target")"
@@ -162,7 +171,7 @@ for target in "${target_list[@]}"; do
     -e MUPDF_SRC=/deps/mupdf-src -e MUPDF_BUILD_DIR=/deps/mupdf-build \
     -e FOX_BUILD_ROOT=/deps \
     "$(image_name "$target")" /bin/sh \
-    "/src/packaging/container/build-$target.sh"
+    "/src/packaging/container/$(basename "$script")"
 
   # Install the result into the plain image the build started from: the package
   # has to bring its own dependencies, which the build image would hide.

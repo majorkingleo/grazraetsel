@@ -409,7 +409,8 @@ not change the app's own BSD-3 source licence.
 - [x] re-ran both after the `<libdir>` move: `.deb` installs to `/usr/lib/x86_64-linux-gnu/grazraetsel/` (debhelper's multiarch libdir, lintian silent) and `.rpm` to `/usr/lib64/grazraetsel/` (`%{_libdir}`); each verification now discovers the directory instead of assuming a path, and only runs `ldd` on a binary that exists
 - [x] Arch end-to-end: `makepkg` + `pacman -U` in a clean container, namcap without errors, no `-debug` sub-package (`options=('!strip' '!debug')`)
 - [ ] the PKGBUILD sources `git+… #tag=v$pkgver`, but the repository currently carries the tag `1.0.0` while `scripts/release.sh` looks for `v$VERSION`: one of the two has to change before the AUR package can fetch its source
-- [ ] AUR upload should be built through a clean chroot (`extra-x86_64-build` from devtools) rather than `makepkg` in a container: it needs devtools plus passwordless sudo for the build user inside the image. The container path calls `makepkg --nodeps`, so build-time dependencies are not checked there - the runtime ones are, because `verify-arch.sh` installs the dependencies first and then runs a normal `pacman -U` transaction
+- [x] `--chroot` exists (`packaging/container/build-arch-chroot.sh`, devtools' `extra-x86_64-build`) because `makepkg --nodeps` never checks the *build-time* dependencies; the runtime ones are checked by `verify-arch.sh`, which installs them first and then runs a normal `pacman -U` transaction
+- [ ] the chroot build cannot run in this Docker setup: `mkarchroot` fails with `unshare: unshare failed: Operation not permitted` under the default profile, and with `--privileged` it gets past that and then dies on `pacstrap`'s bind mounts. It has to run on an Arch host (`extra-x86_64-build` in a checkout with `dist/` mounted); the script is written for exactly that
 
 **P5 — AppImage**
 - [ ] one AppImage runs on `ubuntu:24.04` Wayland **and** on an Xvfb X11 session
