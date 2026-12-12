@@ -5,6 +5,7 @@
 #   scripts/build-package.sh --target deb        # Ubuntu 22.04 -> .deb
 #   scripts/build-package.sh --target rpm        # Fedora       -> .rpm
 #   scripts/build-package.sh --target arch       # Arch         -> .pkg.tar.zst
+#   scripts/build-package.sh --target appimage   # Ubuntu 22.04 -> .AppImage
 #   scripts/build-package.sh --target all
 #
 # The container definitions and the recipes they run are checked in under
@@ -58,9 +59,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$targets" in
-  deb|rpm|arch) target_list=("$targets") ;;
-  all) target_list=(deb rpm arch) ;;
-  *) echo "error: --target must be deb, rpm, arch or all" >&2; exit 2 ;;
+  deb|rpm|arch|appimage) target_list=("$targets") ;;
+  all) target_list=(deb rpm arch appimage) ;;
+  *) echo "error: --target must be deb, rpm, arch, appimage or all" >&2; exit 2 ;;
 esac
 
 if [ -z "$engine" ]; then
@@ -116,6 +117,7 @@ container_stem() {
     deb) echo debian ;;
     rpm) echo fedora ;;
     arch) echo arch ;;
+    appimage) echo appimage ;;
     *) echo "$1" ;;
   esac
 }
@@ -177,7 +179,12 @@ for target in "${target_list[@]}"; do
   # has to bring its own dependencies, which the build image would hide.
   verify="$CONTAINERS/verify-$target.sh"
   if [ -f "$verify" ]; then
-    base=$(base_image "$target")
+    # An AppImage must also work on a distribution newer than the one it was
+    # built on, so it is checked in the current LTS.
+    case "$target" in
+      appimage) base="ubuntu:24.04" ;;
+      *) base=$(base_image "$target") ;;
+    esac
     if [ -n "$base" ]; then
       echo "==> verifying $target in $base"
       "$engine" run --rm \
