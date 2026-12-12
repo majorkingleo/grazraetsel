@@ -44,3 +44,12 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 
 # Never try to run a Windows binary during the build.
 set(CMAKE_CROSSCOMPILING_EMULATOR "")
+
+# FOX's fxpty_win32.cpp uses the pseudo-console API, which mingw-w64 declares
+# only at NTDDI_VERSION >= 0x0A000006 (Windows 10). Headers 14 and newer (Arch,
+# Fedora rawhide) declare it unconditionally, headers 11 and 12 (Ubuntu 24.04,
+# Fedora 41/42) do not - and then the build fails with "'HPCON' has not been
+# declared". Setting the version here is cleaner than patching the source or
+# pinning a distribution: the application targets Windows 10 anyway.
+set(CMAKE_CXX_FLAGS_INIT "-DNTDDI_VERSION=0x0A000006")
+set(CMAKE_C_FLAGS_INIT "-DNTDDI_VERSION=0x0A000006")

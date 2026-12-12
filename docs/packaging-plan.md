@@ -456,8 +456,14 @@ not change the app's own BSD-3 source licence.
 - [x] verified under Wine on headless sway: the window comes up with the Breeze
       theme, `dpi: 96, awareness 4, window: 940x720 shown=yes` in the log, and
       `pdfrip.exe` prints its usage
-- [ ] `scripts/build-win32.sh` becomes a CMake wrapper; `scripts/release.sh
-      --win-only` stages from `cmake --install` instead of copying by hand
+- [x] `scripts/build-win32.sh` is a CMake wrapper (`--deps`, `--clean`,
+      `--check`, `--debug`); `build-win32/` is the install tree, so it *is* the
+      portable directory, and `scripts/release.sh --win-only` copies it whole
+      instead of keeping its own file list - a DLL added to the install rules
+      now reaches the zip without a second edit
+- [x] verified: `--win-only --skip-test` produced
+      `grazraetsel-1.0.0-win64.zip` (13 MB) with the eleven expected files, and
+      `pdfrip.exe` extracted from that zip prints its usage under Wine
 - [ ] the `win64` CI job uses this path in a Fedora container (packaged
       zlib/libjpeg for MinGW, no cross-compiling), which also settles HPCON
 
