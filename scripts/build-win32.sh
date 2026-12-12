@@ -1,82 +1,134 @@
 #!/usr/bin/env bash
 #
-# Build the Win32 GUI and the console driver with MinGW-w64.
+# Build the Win32 GUI and console driver with MinGW-w64.
 #
-# Run scripts/build-mupdf-mingw.sh and
-# extern/fox-toolkit-phase2/scripts/build-fox2-mingw-cross.sh --cmake first.
+# This is a thin wrapper around the CMake build, like scripts/build-linux.sh:
+# the same CMakeLists.txt produces both, with -DGRZ_PLATFORMS=win32 and the
+# MinGW toolchain file.
 #
-# Output: build-win32/grazraetsel.exe, build-win32/pdfrip.exe, plus the FOX
-# runtime DLLs next to them (the MuPDF code is linked statically).
+#   scripts/build-win32.sh              # build, then install into build-win32/
+#   scripts/build-win32.sh --deps       # build MuPDF and FOX for Windows first
+#   scripts/build-win32.sh --clean
+#
+# Output: build-win32/ is the portable directory the zip is made of -
+# grazraetsel.exe, pdfrip.exe, the FOX and MinGW runtime DLLs, the icon and the
+# licence files. It comes from "cmake --install", so the file list is the one
+# the install rules define, not a copy list that can drift.
+#
+# Options:
+#   --deps      build the missing dependencies first (MuPDF, FOX 2 win32)
+#   --clean     delete the build and output directories first
+#   --debug     Debug build instead of Release
+#   --check     only verify the toolchain and the dependencies
+#   -h, --help  show this help
+#
+# Environment:
+#   CXX            host compiler for the reswrap helper (default: g++)
+#   FOX_BUILD_ROOT directory holding the per-platform FOX build trees
+#                  (default: extern/fox-toolkit-phase2/tmp)
+#   MUPDF_SRC, MUPDF_BUILD_DIR  as in scripts/build-mupdf-mingw.sh
 #
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 OUT="$ROOT/build-win32"
+BUILD="$ROOT/build/win32"
 
-FOX_BUILD="$ROOT/extern/fox-toolkit-phase2/tmp/build-fox2-cross-cmake"
-FOX_INC="$ROOT/extern/fox-toolkit-phase2/fox2/include"
-FOX_GEN_INC="$FOX_BUILD/include"
-FOX_LIB="$FOX_BUILD/lib/libFOX-2.0.dll.a"
+FOX_REPO="$ROOT/extern/fox-toolkit-phase2"
+FOX_BUILD_ROOT="${FOX_BUILD_ROOT:-$FOX_REPO/tmp}"
+FOX_BUILD="$FOX_BUILD_ROOT/build-fox2-win32"
+MUPDF_SRC="${MUPDF_SRC:-$ROOT/extern/mupdf}"
+MUPDF_BUILD_DIR="${MUPDF_BUILD_DIR:-$MUPDF_SRC/build/mingw}"
 
-MUPDF_INC="$ROOT/extern/mupdf/include"
-MUPDF_LIB="$ROOT/extern/mupdf/build/mingw/libmupdf.a"
-MUPDF_THIRD="$ROOT/extern/mupdf/build/mingw/libmupdf-third.a"
+CXX_PREFIX=x86_64-w64-mingw32
 
-CXX=${CXX:-x86_64-w64-mingw32-g++}
-STRIP=${STRIP:-x86_64-w64-mingw32-strip}
-WINDRES=${WINDRES:-x86_64-w64-mingw32-windres}
+build_deps=no
+clean=no
+check_only=no
+build_type=Release
 
-for f in "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD"; do
-  [ -f "$f" ] || { echo "missing $f (build the dependencies first)" >&2; exit 1; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --deps) build_deps=yes ;;
+    --clean) clean=yes ;;
+    --check) check_only=yes ;;
+    --debug) build_type=Debug ;;
+    --release) build_type=Release ;;
+    -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "error: unknown option '$1'" >&2; exit 2 ;;
+  esac
+  shift
 done
 
-CXXFLAGS=(-std=c++17 -O2 -Wall -Wextra -D WIN32
-          -I "$ROOT/src" -I "$OUT" -I "$FOX_INC" -I "$FOX_GEN_INC" -I "$MUPDF_INC")
+echo "== GRAZWORTRÄTSEL / Win32 (MinGW-w64) ======================="
+echo "FOX    : $FOX_BUILD"
+echo "MuPDF  : $MUPDF_BUILD_DIR"
+echo "build  : $BUILD"
+echo "output : $OUT"
 
-# The C++ runtime is linked *dynamically*, on purpose: libFOX-2.0.dll imports
-# libstdc++-6.dll, and a statically linked second C++ runtime inside the exe
-# makes the process crash on exit (the shutdown path of the two runtimes gets
-# mixed up). Both must use the same DLL.
-LDFLAGS_COMMON=(-Wl,--gc-sections)
+echo "==> checking the toolchain"
+missing=0
+for tool in cmake ninja "${CXX_PREFIX}-g++" "${CXX_PREFIX}-windres" \
+            "${CXX_PREFIX}-strip"; do
+  if command -v "$tool" >/dev/null 2>&1; then
+    echo "    found $tool"
+  else
+    echo "    warning: $tool not found" >&2
+    missing=1
+  fi
+done
+[ "$missing" -eq 0 ] ||
+  echo "         install mingw-w64 (Arch) or g++-mingw-w64-x86-64-posix (Debian/Ubuntu)" >&2
 
-# FOX's own platform libraries, from the generated fox-config.
-FOX_PLATFORM_LIBS=(-lcomctl32 -lwsock32 -lwinspool -lmpr -lgdi32 -limm32
-                   -lmsimg32 -lgdiplus -lshell32 -luser32)
+mupdf_ready=yes
+[ -f "$MUPDF_BUILD_DIR/libmupdf.a" ] &&
+  [ -f "$MUPDF_BUILD_DIR/libmupdf-third.a" ] || mupdf_ready=no
+fox_ready=yes
+[ -f "$FOX_BUILD/lib/libFOX-2.0.dll.a" ] || fox_ready=no
 
-mkdir -p "$OUT"
-"$ROOT/scripts/gen-version.sh" "$OUT/version.h"
+if [ "$fox_ready" = no ] || [ "$mupdf_ready" = no ]; then
+  if [ "$build_deps" = yes ]; then
+    echo "==> building dependencies"
+    [ "$mupdf_ready" = yes ] || "$ROOT/scripts/build-mupdf-mingw.sh"
+    [ "$fox_ready" = yes ] ||
+      FOX_BUILD_DIR="$FOX_BUILD" "$ROOT/scripts/build-fox2.sh" --platform win32
+  else
+    echo "error: missing dependencies:" >&2
+    [ "$mupdf_ready" = yes ] ||
+      echo "         $MUPDF_BUILD_DIR/libmupdf.a (scripts/build-mupdf-mingw.sh)" >&2
+    [ "$fox_ready" = yes ] ||
+      echo "         $FOX_BUILD/lib/libFOX-2.0.dll.a (scripts/build-fox2.sh --platform win32)" >&2
+    echo "       rerun with --deps to build them" >&2
+    exit 1
+  fi
+fi
 
-# Explorer's icon for the exe (and for shortcuts that use the exe's icon).
-# The console driver does not need it.
-echo "== resources =="
-RES_O="$OUT/grazraetsel-res.o"
-"$WINDRES" --include-dir "$ROOT/resources" -i "$ROOT/resources/grazraetsel.rc" \
-  -o "$RES_O"
+if [ "$check_only" = yes ]; then
+  echo "==> toolchain and dependencies look good"
+  exit 0
+fi
 
-echo "== console driver =="
-"$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -o "$OUT/pdfrip.exe" \
-  "$ROOT/src/pdfengine.cpp" "$ROOT/src/pdfrip.cpp" "$ROOT/src/diag.cpp" \
-  "$MUPDF_LIB" "$MUPDF_THIRD" -lm
+if [ "$clean" = yes ]; then
+  echo "==> removing $BUILD and $OUT"
+  rm -rf -- "$BUILD" "$OUT"
+fi
 
-echo "== GUI =="
-"$CXX" "${CXXFLAGS[@]}" "${LDFLAGS_COMMON[@]}" -mwindows -o "$OUT/grazraetsel.exe" \
-  "$ROOT/src/main.cpp" "$ROOT/src/mainwindow.cpp" "$ROOT/src/pdfengine.cpp" \
-  "$ROOT/src/diag.cpp" "$ROOT/src/appicon.cpp" "$ROOT/src/desktopicon.cpp" \
-  "$RES_O" \
-  "$FOX_LIB" "$MUPDF_LIB" "$MUPDF_THIRD" "${FOX_PLATFORM_LIBS[@]}" \
-  -lole32 -luuid -lm
+# Dependencies are consumed, not built, by the CMake run (GRZ_DEPS=vendored):
+# the two build trees above are what it links against.
+cmake -S "$ROOT" -B "$BUILD" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$ROOT/cmake/toolchain-mingw-w64.cmake" \
+  -DCMAKE_BUILD_TYPE="$build_type" \
+  -DGRZ_DEPS=vendored \
+  -DGRZ_PLATFORMS=win32 \
+  -DGRZ_STRIP=ON \
+  -DFOX_BUILD_ROOT="$FOX_BUILD_ROOT" \
+  -DMUPDF_SRC="$MUPDF_SRC" \
+  -DMUPDF_BUILD_DIR="$MUPDF_BUILD_DIR"
+cmake --build "$BUILD"
 
-echo "== runtime files =="
-# "Create Desktop Icon" writes a .lnk that points at this icon; keep it next
-# to the exe so the zipped build directory stays self-contained.
-cp -f "$ROOT/resources/icons/Uhrturm_Graz.ico" "$OUT/"
-cp -f "$FOX_BUILD/bin/libFOX-2.0.dll" \
-      "$FOX_BUILD/bin/libgcc_s_seh-1.dll" \
-      "$FOX_BUILD/bin/libstdc++-6.dll" \
-      "$FOX_BUILD/bin/libwinpthread-1.dll" \
-      "$OUT/"
-
-"$STRIP" --strip-unneeded "$OUT"/*.exe || true
+echo "== install (the portable directory) =="
+rm -rf -- "$OUT"
+cmake --install "$BUILD" --prefix "$OUT"
 
 echo "== done =="
 ls -l "$OUT"

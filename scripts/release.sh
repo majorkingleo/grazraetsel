@@ -94,9 +94,8 @@ if [ "$win_only" = yes ]; then
 # ---- build -----------------------------------------------------------------
 echo "==> building the Win32 binaries"
 if ! "$ROOT/scripts/build-win32.sh"; then
-  echo "error: the Win32 build failed; dependencies missing?" >&2
-  echo "       scripts/build-mupdf-mingw.sh" >&2
-  echo "       extern/fox-toolkit-phase2/scripts/build-fox2-mingw-cross.sh --cmake --release" >&2
+  echo "error: the Win32 build failed; try --deps for the missing dependencies" >&2
+  echo "       scripts/build-win32.sh --deps" >&2
   exit 1
 fi
 
@@ -122,20 +121,18 @@ echo "==> staging $STAGE"
 rm -rf -- "$STAGE" "$ZIP" "$ZIP.sha256"
 mkdir -p -- "$STAGE"
 
-for f in grazraetsel.exe pdfrip.exe \
-         libFOX-2.0.dll libgcc_s_seh-1.dll libstdc++-6.dll \
-         libwinpthread-1.dll Uhrturm_Graz.ico; do
-  [ -f "$OUT/$f" ] || { echo "error: missing $OUT/$f" >&2; exit 1; }
-  cp -f "$OUT/$f" "$STAGE/"
-done
-for f in README.md LICENCE.txt NOTICE.md VERSION.txt; do
-  cp -f "$ROOT/$f" "$STAGE/"
+# build-win32/ *is* the installed directory: the exes, the FOX and MinGW
+# runtime DLLs, the icon and the documentation, all from "cmake --install".
+# Copying the directory as a whole keeps the zip in step with the install
+# rules - the file list is no longer maintained here.
+[ -d "$OUT" ] || { echo "error: $OUT is missing" >&2; exit 1; }
+(cd "$OUT" && tar -cf - .) | (cd "$STAGE" && tar -xf -)
+for f in grazraetsel.exe pdfrip.exe libFOX-2.0.dll; do
+  [ -f "$STAGE/$f" ] || { echo "error: $f missing in $OUT" >&2; exit 1; }
 done
 
-# The build script strips its own executables already; do it again on the
-# staged copies so a release is stripped even when that step changes. FOX's
-# CMake build keeps -g unless FOX_STRIP=ON, so the shipped DLL needs it too;
-# stripping removes the debug sections and keeps the export table.
+# The build strips already (-s and FOX_STRIP=ON); do it again on the staged
+# copies so a release is stripped even when that step changes.
 echo "==> stripping the binaries"
 "$STRIP" --strip-unneeded "$STAGE"/*.exe "$STAGE/libFOX-2.0.dll"
 
