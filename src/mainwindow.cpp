@@ -827,11 +827,16 @@ void MainWindow::applyTheme(FXTheme* theme) {
   if (emptyHint) emptyHint->setTextColor(theme->color(ROLE_TEXT_DISABLED));
 }
 
+/// Project page. Also in packaging/debian/control, packaging/rpm/*.spec and
+/// packaging/arch/PKGBUILD - keep them in step.
+#define APP_URL "https://github.com/majorkingleo/grazraetsel"
+
 long MainWindow::onAbout(FXObject*, FXSelector, void*) {
   FXMessageBox::information(
       this, MBOX_OK, "About",
       "GRAZWORTR\xc3\x84TSEL-Ripper " APP_VERSION_STRING "\n"
       "by Martin Oberzalek\n"
+      APP_URL "\n"
       "Build " APP_GIT_COMMIT " (" APP_GIT_DATE ")\n\n"
       "Cuts the riddle block out of a grazer.at epaper PDF and writes it\n"
       "as a single print-ready page.\n\n"

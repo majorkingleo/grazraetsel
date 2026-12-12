@@ -19,7 +19,7 @@
 %global debug_package %{nil}
 
 Name:           grazraetsel
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Extract the weekly crossword riddle from a grazer.at epaper PDF
 
@@ -113,5 +113,11 @@ BUILD_DIR=%{_vpath_builddir} scripts/check-deps.sh
 %{_datadir}/icons/hicolor/*/apps/grazraetsel.png
 
 %changelog
+* Sun Dec 13 2026 Martin Oberzalek <kingleo@gmx.at> - 1.1.0-1
+- Packaging for deb, rpm, Arch and AppImage, CI release pipeline
+- Windows build moved to the shared CMake build
+- Wayland and X11 variants behind a launcher
+- FOX built without OpenGL, JXL/TIFF/WebP/JP2 and CUPS
+
 * Sun Dec 06 2026 Martin Oberzalek <kingleo@gmx.at> - 1.0.0-1
 - Initial package

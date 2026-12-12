@@ -7,6 +7,10 @@ name: release
 #
 # Nothing is uploaded anywhere until the "publish" job runs, which needs all
 # builds to succeed.
+#
+# The action majors are the current ones: GitHub forces actions that still
+# declare Node.js 20 onto Node.js 24 and prints a deprecation warning for every
+# use (checkout@v4 and upload-artifact@v4 produced one per job).
 
 on:
   push:
@@ -32,7 +36,7 @@ jobs:
         # driver needs Docker, which the runner provides.
         target: [deb, rpm, arch, appimage]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0      # gen-version.sh wants the commit date
@@ -50,7 +54,7 @@ jobs:
           done
           cat "SHA256SUMS.${{ matrix.target }}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
           path: |
@@ -65,7 +69,7 @@ jobs:
     name: win64
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0      # gen-version.sh wants the commit date
@@ -83,7 +87,7 @@ jobs:
           sha256sum *.zip >> SHA256SUMS.win64
           cat SHA256SUMS.win64
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: win64
           path: |
@@ -96,7 +100,7 @@ jobs:
     needs: [package, win64]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -105,7 +109,7 @@ jobs:
         run: ls -l dist
 
       - name: release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             dist/*.deb

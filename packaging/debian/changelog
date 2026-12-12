@@ -1,3 +1,20 @@
+grazraetsel (1.1.0) unstable; urgency=medium
+
+  * Packaging: .deb, .rpm, Arch package and AppImage, each built and verified
+    in its own container; release workflow on GitHub for tag pushes.
+  * The Windows build uses the same CMake build as the Linux one (MinGW
+    toolchain file, FOX cross-built with a host reswrap, no Wine).
+  * FOX is built without OpenGL, the JXL/TIFF/WebP/JPEG-2000 codecs and CUPS:
+    libFOX drops from 25 MB to 4.8 MB and the dependency list from 29
+    libraries to 5.
+  * The GUI runs on Wayland and X11: both variants ship, and a launcher picks
+    the one matching the session.
+  * Generated files go to the XDG cache and state directories instead of the
+    temp directory, so a sandboxed package can still hand a PDF to the viewer.
+  * The About box shows the project page.
+
+ -- Martin Oberzalek <kingleo@gmx.at>  Sat, 13 Dec 2026 00:30:00 +0100
+
 grazraetsel (1.0.0) unstable; urgency=medium
 
   * Initial release.
