@@ -25,17 +25,23 @@ rpm -ql grazraetsel | sed 's,^,   ,'
 echo "== checks =="
 [ -x /usr/bin/grazraetsel ] && ok "launcher installed" || bad "no /usr/bin/grazraetsel"
 [ -x /usr/bin/pdfrip ] && ok "pdfrip installed" || bad "no /usr/bin/pdfrip"
-for variant in wayland x11; do
-  [ -x "/usr/lib/grazraetsel/$variant/grazraetsel" ] &&
-    ok "$variant variant installed" || bad "$variant variant missing"
-  [ -e "/usr/lib/grazraetsel/$variant/libFOX-2.0.so.0" ] &&
-    ok "$variant FOX library installed" || bad "$variant FOX library missing"
+
+# The variants live below %{_libdir}, which is /usr/lib64 on Fedora.
+variantdir=
+for candidate in /usr/lib64/grazraetsel /usr/lib/grazraetsel; do
+  [ -d "$candidate" ] && { variantdir=$candidate; break; }
 done
+[ -n "$variantdir" ] && ok "variants in $variantdir" || bad "no variant directory"
 
 for variant in wayland x11; do
-  missing=$(ldd "/usr/lib/grazraetsel/$variant/grazraetsel" |
-            grep 'not found' || true)
-  [ -z "$missing" ] && ok "$variant resolves" || bad "$variant unresolved: $missing"
+  binary="$variantdir/$variant/grazraetsel"
+  if [ -x "$binary" ] && [ -e "$variantdir/$variant/libFOX-2.0.so.0" ]; then
+    ok "$variant variant and FOX library installed"
+    missing=$(ldd "$binary" | grep 'not found' || true)
+    [ -z "$missing" ] && ok "$variant resolves" || bad "$variant unresolved: $missing"
+  else
+    bad "$variant variant missing ($binary)"
+  fi
 done
 
 if /usr/bin/pdfrip >/tmp/pdfrip.out 2>&1; then
