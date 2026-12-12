@@ -406,9 +406,10 @@ not change the app's own BSD-3 source licence.
 - [x] **.rpm**: builds in `fedora:41`, rpmlint silent (filters in `packaging/rpm/rpmlintrc`), installed and checked in a clean `fedora:41`
 - [x] **Arch**: `PKGBUILD` checked in; `namcap` reports no errors (only the warnings about implicitly satisfied glibc/libstdc++ deps and the bzip2/xz dependencies it cannot attribute to the private libFOX). `makepkg` runs as a build user because it refuses root
 - [x] moved the variants from `/usr/libexec/grazraetsel/<platform>/` to `<libdir>/grazraetsel/<platform>/`: namcap rejects ELF files outside `/usr/bin`, `/usr/lib`, `/usr/share`, and `<libdir>` satisfies Arch, Debian and Fedora at once
-- [ ] re-run `--target deb` and `--target rpm` after that layout move (both were verified in the old layout)
-- [ ] finish the Arch end-to-end run: the last `makepkg` + install run was interrupted, so the package is built and inspected but not yet verified in a clean container; `makepkg` is run directly rather than through a clean chroot (`extra-x86_64-build` from devtools), which is the next step for an AUR upload
-- [ ] check the Arch package for the `-debug` sub-package (disabled with `options=('!strip' '!debug')`, since the binaries are stripped at link time)
+- [x] re-ran both after the `<libdir>` move: `.deb` installs to `/usr/lib/x86_64-linux-gnu/grazraetsel/` (debhelper's multiarch libdir, lintian silent) and `.rpm` to `/usr/lib64/grazraetsel/` (`%{_libdir}`); each verification now discovers the directory instead of assuming a path, and only runs `ldd` on a binary that exists
+- [x] Arch end-to-end: `makepkg` + `pacman -U` in a clean container, namcap without errors, no `-debug` sub-package (`options=('!strip' '!debug')`)
+- [ ] the PKGBUILD sources `git+… #tag=v$pkgver`, but the repository currently carries the tag `1.0.0` while `scripts/release.sh` looks for `v$VERSION`: one of the two has to change before the AUR package can fetch its source
+- [ ] AUR upload should be built through a clean chroot (`extra-x86_64-build` from devtools) rather than `makepkg` in a container: it needs devtools plus passwordless sudo for the build user inside the image. The container path calls `makepkg --nodeps`, so build-time dependencies are not checked there - the runtime ones are, because `verify-arch.sh` installs the dependencies first and then runs a normal `pacman -U` transaction
 
 **P5 — AppImage**
 - [ ] one AppImage runs on `ubuntu:24.04` Wayland **and** on an Xvfb X11 session
