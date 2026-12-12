@@ -136,38 +136,17 @@ echo "== install (the portable directory) =="
 rm -rf -- "$OUT"
 cmake --install "$BUILD" --prefix "$OUT"
 
-# Whatever the exes and the FOX DLL import has to sit next to them. Which DLLs
-# that is depends on the distribution's MinGW (Arch links libstdc++ and libgcc
-# dynamically, Fedora links both statically), on the MinGW version, and on
-# whether FOX found zlib/libjpeg - so it is read from the binaries instead of
-# listed here.
+# Whatever the exes and the FOX DLL import has to sit next to them; the set
+# depends on how the distribution's MinGW links and on whether FOX found zlib
+# or libjpeg, so it is read from the binaries (scripts/check-win32-dlls.sh).
 echo "== runtime DLL closure =="
-OBJDUMP="${CXX_PREFIX}-objdump"
-sysroot="${MINGW_SYSROOT:-/usr/${CXX_PREFIX}}"
-search_dirs=("$OUT" "$sysroot/bin" "/usr/${CXX_PREFIX}/bin")
-# Windows' own DLLs; api-ms-win-* are API sets and never shipped.
-system_dlls='^(api-ms-|ext-ms-|[Kk][Ee][Rr][Nn][Ee][Ll]32|[Uu][Ss][Ee][Rr]32|[Gg][Dd][Ii]32|[Aa][Dd][Vv][Aa][Pp][Ii]32|[Ss][Hh][Ee][Ll][Ll]32|[Oo][Ll][Ee]32|[Oo][Ll][Ee][Aa][Uu][Tt]32|[Uu][Uu][Ii][Dd]|[Cc][Oo][Mm][Dd][Ll][Gg]32|[Cc][Oo][Mm][Cc][Tt][Ll]32|[Ww][Ss][Oo][Cc][Kk]32|[Ww][Ss]2_32|[Mm][Ss][Ii][Mm][Gg]32|[Ww][Ii][Nn][Ss][Pp][Oo][Oo][Ll]|[Ii][Mm][Mm]32|[Mm][Pp][Rr]|[Nn][Ee][Tt][Aa][Pp][Ii]32|[Ss][Hh][Ll][Ww][Aa][Pp][Ii]|[Vv][Ee][Rr][Ss][Ii][Oo][Nn]|[Cc][Rr][Yy][Pp][Tt]32|[Ww][Ii][Nn][Mm][Mm]|[Ss][Ee][Tt][Uu][Pp][Aa][Pp][Ii]|[Bb][Cc][Rr][Yy][Pp][Tt]|[Rr][Pp][Cc][Rr][Tt]4|[Nn][Tt][Dd][Ll][Ll]|[Kk][Ee][Rr][Nn][Ee][Ll][Bb][Aa][Ss][Ee]|[Pp][Oo][Ww][Rr][Pp][Rr][Oo][Ff]|[Dd][Ww][Mm][Aa][Pp][Ii]|[Uu]x[Tt]heme|d3d|DWrite|DXGI|WINHTTP|WININET|IPHLPAPI|SECUR32|USERENV|WTSAPI32|MPR|[Gg][Dd][Ii]plus).*'
-
-wanted=$(for f in "$OUT"/*.exe "$OUT"/*.dll; do
-           [ -f "$f" ] || continue
-           "$OBJDUMP" -p "$f" 2>/dev/null | sed -n 's/^\s*DLL Name: //p'
-         done | sort -u | grep -viE "$system_dlls" || true)
-
-missing=0
-for dll in $wanted; do
-  [ -f "$OUT/$dll" ] && continue
-  copied=no
-  for dir in "${search_dirs[@]}"; do
-    if [ -f "$dir/$dll" ]; then
-      cp -f "$dir/$dll" "$OUT/"
-      echo "    + $dll (from $dir)"
-      copied=yes
-      break
-    fi
-  done
-  [ "$copied" = yes ] || { echo "error: $dll is imported but not found" >&2; missing=1; }
+sysroot_dirs=()
+for dir in "${MINGW_SYSROOT:-}" \
+           "/usr/${CXX_PREFIX}/sys-root/mingw/bin" \
+           "/usr/${CXX_PREFIX}/bin"; do
+  [ -n "$dir" ] && [ -d "$dir" ] && sysroot_dirs+=(--copy-from "$dir")
 done
-[ "$missing" -eq 0 ] || { echo "error: the directory would not start on Windows" >&2; exit 1; }
+"$ROOT/scripts/check-win32-dlls.sh" "${sysroot_dirs[@]}" "$OUT"
 
 echo "== done =="
 ls -l "$OUT"

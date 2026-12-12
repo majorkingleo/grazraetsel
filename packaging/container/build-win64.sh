@@ -11,6 +11,11 @@ set -eu
 
 cd /src
 
+# The mount is owned by the host user while this runs as root; without this,
+# git refuses to look at it ("dubious ownership") and scripts/gen-version.sh
+# and release.sh quietly fall back to "unknown"/fail.
+git config --global --add safe.directory /src
+
 # Dependencies into the volume, never into the mounted tree: a CMake cache
 # records absolute paths.
 export MUPDF_SRC=${MUPDF_SRC:-/deps/mupdf-src}
@@ -39,21 +44,12 @@ echo "== contents =="
 unzip -l dist/grazraetsel-*-win64.zip | sed -n '4,20p'
 
 echo "== runtime DLL closure =="
-# Every non-system DLL the binaries import has to be in the zip; the build
-# script already refuses to install a directory that would not start, this is
-# the second look at what was actually packaged.
+# Every non-system DLL the binaries import has to be in the zip.
 work=$(mktemp -d)
 unzip -q dist/grazraetsel-*-win64.zip -d "$work"
 dir=$(dirname "$(find "$work" -name grazraetsel.exe | head -1)")
-missing=0
-for dll in $(for f in "$dir"/*.exe "$dir"/*.dll; do
-                x86_64-w64-mingw32-objdump -p "$f" 2>/dev/null |
-                  sed -n 's/^\s*DLL Name: //p'
-              done | sort -u | grep -viE '^(api-ms-|KERNEL32|USER32|GDI32|ADVAPI32|SHELL32|OLE32|OLEAUT32|UUID|COMDLG32|COMCTL32|WSOCK32|WS2_32|MSIMG32|WINSPOOL|IMM32|MPR|NETAPI32|SHLWAPI|VERSION|CRYPT32|WINMM|SETUPAPI|BCRYPT|RPCRT4|NTDLL|KERNELBASE|POWRPROF|DWMAPI|UxTheme|d3d|DWrite|DXGI|WINHTTP|WININET|IPHLPAPI|SECUR32|USERENV|WTSAPI32|gdiplus)'); do
-  [ -f "$dir/$dll" ] || { echo "   missing $dll"; missing=1; }
-done
+scripts/check-win32-dlls.sh "$dir"
 rm -rf "$work"
-[ "$missing" -eq 0 ] && echo "   complete" || { echo "error: the zip would not start on Windows" >&2; exit 1; }
 
 echo "== done =="
 ls -l dist/*.zip
