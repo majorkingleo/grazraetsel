@@ -443,9 +443,19 @@ not change the app's own BSD-3 source licence.
       that target is built (never executed), the table is generated with the
       host tool, and only then is the library built. Verified on this host:
       `libFOX-2.0.dll` (3.9 MB) plus its import library, no Wine involved
-- [ ] `GRZ_PLATFORMS=win32` in the application's CMake: `grazraetsel.exe`,
-      `pdfrip.exe`, the `.rc` with the embedded icon, and the portable install
-      layout the zip needs
+- [x] `GRZ_PLATFORMS=win32` in the application's CMake: `grazraetsel.exe`
+      (GUI subsystem, `.rc` with the Explorer icon via `windres`), `pdfrip.exe`,
+      and a flat install layout whose file list is exactly what the zip holds.
+      Two portability bugs surfaced and are fixed: the MuPDF default build
+      directory followed the host (`build/linux`) instead of the target
+      (`build/mingw`), and MinGW defines `_WIN32` but **not** `WIN32` in C++,
+      which the whole code base (and FOX) tests - `scripts/build-win32.sh`
+      passed `-D WIN32` by hand for that reason. GCC 16's MinGW also no longer
+      declares `::exp10`/`::exp10f`, so the Windows target uses FOX's
+      `NO_EXP10`/`NO_EXP10F` fallbacks
+- [x] verified under Wine on headless sway: the window comes up with the Breeze
+      theme, `dpi: 96, awareness 4, window: 940x720 shown=yes` in the log, and
+      `pdfrip.exe` prints its usage
 - [ ] `scripts/build-win32.sh` becomes a CMake wrapper; `scripts/release.sh
       --win-only` stages from `cmake --install` instead of copying by hand
 - [ ] the `win64` CI job uses this path in a Fedora container (packaged

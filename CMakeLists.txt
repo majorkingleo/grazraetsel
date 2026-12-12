@@ -13,7 +13,8 @@
 #   The FOX toolkit shares its library name across platforms, so exactly one    #
 #   FOX_PLATFORM is built per configure run; "x11" needs an X11 build tree.     #
 #                                                                              #
-#   The Windows build still uses scripts/build-win32.sh.                        #
+#   Windows: add -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw-w64.cmake and    #
+#   -DGRZ_PLATFORMS=win32; the result is the portable directory the zip has.   #
 #                                                                              #
 ################################################################################
 cmake_minimum_required(VERSION 3.20)
@@ -26,6 +27,11 @@ if(NOT GRZ_VERSION)
 endif()
 
 project(grazraetsel VERSION ${GRZ_VERSION} LANGUAGES CXX)
+
+if(WIN32)
+  # resources/grazraetsel.rc, compiled by the toolchain's windres.
+  enable_language(RC)
+endif()
 
 include(GNUInstallDirs)
 
@@ -43,13 +49,25 @@ if(NOT GRZ_DEPS MATCHES "^(auto|system|vendored)$")
 endif()
 
 set(GRZ_PLATFORMS "wayland;x11" CACHE STRING
-    "FOX windowing platforms to build, separated by ';' (wayland, x11)")
+    "FOX windowing platforms to build, separated by ';' (wayland, x11, win32)")
 foreach(_platform IN LISTS GRZ_PLATFORMS)
-  if(NOT _platform MATCHES "^(wayland|x11)$")
+  if(NOT _platform MATCHES "^(wayland|x11|win32)$")
     message(FATAL_ERROR
-      "GRZ_PLATFORMS may only contain wayland and x11 (got '${_platform}')")
+      "GRZ_PLATFORMS may only contain wayland, x11 and win32 "
+      "(got '${_platform}')")
   endif()
 endforeach()
+if("win32" IN_LIST GRZ_PLATFORMS AND NOT WIN32)
+  message(FATAL_ERROR
+    "GRZ_PLATFORMS contains win32, but this is not a Windows target.\n"
+    "  configure with -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-mingw-w64.cmake\n"
+    "  and -DGRZ_PLATFORMS=win32")
+endif()
+if(WIN32 AND NOT GRZ_PLATFORMS STREQUAL "win32")
+  message(FATAL_ERROR
+    "a Windows target builds exactly GRZ_PLATFORMS=win32 (got "
+    "'${GRZ_PLATFORMS}')")
+endif()
 
 option(GRZ_STRIP "Strip shipped binaries and the FOX library" ON)
 option(GRZ_WARNINGS "Build with -Wall -Wextra" ON)
@@ -62,8 +80,15 @@ set(FOX_BUILD_ROOT "${FOX_REPO}/tmp" CACHE PATH
     "Directory holding the per-platform FOX build trees (GRZ_DEPS=vendored)")
 set(MUPDF_SRC "${CMAKE_CURRENT_SOURCE_DIR}/extern/mupdf" CACHE PATH
     "MuPDF source tree (GRZ_DEPS=vendored)")
-set(MUPDF_BUILD_DIR
-    "${MUPDF_SRC}/build/linux" CACHE PATH
+# The default follows the target: scripts/build-mupdf-linux.sh writes
+# build/linux, scripts/build-mupdf-mingw.sh writes build/mingw. A cross build
+# that silently took the ELF archives would fail much later, at link time.
+if(WIN32)
+  set(_mupdf_build_default "${MUPDF_SRC}/build/mingw")
+else()
+  set(_mupdf_build_default "${MUPDF_SRC}/build/linux")
+endif()
+set(MUPDF_BUILD_DIR "${_mupdf_build_default}" CACHE PATH
     "MuPDF build tree to link against (GRZ_DEPS=vendored)")
 
 # ---- MuPDF ------------------------------------------------------------------
@@ -187,7 +212,13 @@ else()
   set(FOX_INCLUDE_DIR "${FOX_REPO}/fox2/include")
   foreach(platform IN LISTS GRZ_PLATFORMS)
     set(fox_build "${FOX_BUILD_ROOT}/build-fox2-${platform}")
-    set(fox_library "${fox_build}/lib/libFOX-2.0.so")
+    if(platform STREQUAL "win32")
+      # The DLL lives in bin/, its import library in lib/.
+      set(fox_library "${fox_build}/lib/libFOX-2.0.dll.a")
+      set(fox_runtime_dll "${fox_build}/bin/libFOX-2.0.dll")
+    else()
+      set(fox_library "${fox_build}/lib/libFOX-2.0.so")
+    endif()
     if(NOT EXISTS "${fox_library}")
       message(FATAL_ERROR
         "FOX is not built for ${platform}: ${fox_library} is missing.\n"
@@ -208,6 +239,7 @@ else()
     endif()
     set(FOX_BUILD_DIR_${platform} "${fox_build}")
     set(FOX_LIBRARY_${platform} "${fox_library}")
+    set(FOX_RUNTIME_DLL_${platform} "${fox_runtime_dll}")
     set(FOX_GENERATED_INCLUDE_DIR_${platform} "${fox_build}/include")
     message(STATUS "FOX ${platform}: vendored ${fox_library}")
   endforeach()
@@ -252,6 +284,12 @@ endif()
 # ---- console driver ---------------------------------------------------------
 add_executable(pdfrip ${GRZ_CONSOLE_SOURCES})
 target_include_directories(pdfrip PRIVATE src)
+if(WIN32)
+  # MinGW defines _WIN32 in C++, but not WIN32 - and this code base (like FOX
+  # itself) tests WIN32. scripts/build-win32.sh passed -D WIN32 for the same
+  # reason.
+  target_compile_definitions(pdfrip PRIVATE WIN32)
+endif()
 target_link_libraries(pdfrip PRIVATE MuPDF::MuPDF m)
 target_compile_options(pdfrip PRIVATE ${GRZ_WARNING_FLAGS})
 target_link_options(pdfrip PRIVATE -Wl,--gc-sections ${GRZ_STRIP_FLAG})
@@ -280,6 +318,21 @@ foreach(platform IN LISTS GRZ_PLATFORMS)
   target_link_libraries(${target} PRIVATE MuPDF::MuPDF m)
   target_compile_options(${target} PRIVATE ${GRZ_WARNING_FLAGS})
   target_link_options(${target} PRIVATE -Wl,--gc-sections ${GRZ_STRIP_FLAG})
+  if(platform STREQUAL "win32")
+    # MinGW-w64 with GCC 16 does not declare ::exp10/::exp10f, which fxmath.h
+    # calls. FOX's own escape hatches fall back to Math::pow(10.0,x), which is
+    # the same value, so the definition is the fix rather than a patch.
+    target_compile_definitions(${target} PRIVATE WIN32 NO_EXP10 NO_EXP10F)
+    # Explorer icon for the exe and for shortcuts that do not set their own.
+    target_sources(${target} PRIVATE resources/grazraetsel.rc)
+    # GUI subsystem: no console window. The FOX import library does not carry
+    # FOX's platform libraries, so they are linked here (the same list
+    # scripts/build-win32.sh used), plus ole32/uuid for the shortcut writer.
+    target_link_options(${target} PRIVATE -mwindows)
+    target_link_libraries(${target} PRIVATE
+      comctl32 wsock32 winspool mpr gdi32 imm32 msimg32 gdiplus
+      shell32 user32 ole32 uuid)
+  endif()
   # $ORIGIN only: the library is installed next to the binary, so a DESTDIR
   # staging tree, a --prefix install and a packager's layout all resolve.
   set_target_properties(${target} PROPERTIES
@@ -293,60 +346,94 @@ set_target_properties(pdfrip PROPERTIES
   INSTALL_RPATH_USE_LINK_PATH FALSE)
 
 # ---- install ----------------------------------------------------------------
-# The launcher in bin/ picks the variant; the variants live in
-# <libdir>/grazraetsel/<platform>/, each in its own directory together with the
-# FOX library it links to. libdir rather than libexec because Arch treats
-# /usr/libexec as a non-standard path and its namcap rejects ELF files there,
-# while Debian, Fedora and Arch all accept private libraries under
-# /usr/lib/<package>.
-install(TARGETS pdfrip RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-foreach(platform IN LISTS GRZ_PLATFORMS)
-  install(TARGETS "grazraetsel_${platform}"
-          RUNTIME DESTINATION
-            "${CMAKE_INSTALL_LIBDIR}/grazraetsel/${platform}")
-endforeach()
-
-# FOX is packaged by no distribution, so it is shipped beside the binary.
-# install(DIRECTORY) keeps the symlink chain (.so.N -> .so.N.M.K) as symlinks
-# and PATTERN "*.so.*" leaves the unversioned development symlink behind; the
-# three EXCLUDE patterns are FOX's build-tree scratch directories, which
-# FILES_MATCHING alone would still create as empty directories.
-if(NOT FOX_LINK_TARGET)
+if(WIN32)
+  # The zip is a portable directory: everything flat, no paths to resolve. The
+  # desktop shortcut writer points at files next to the exe, which is why the
+  # icon is installed there as well.
   foreach(platform IN LISTS GRZ_PLATFORMS)
-    # FILE_PERMISSIONS has to come before the PATTERNs: FOX builds the
-    # library 0755, and a shared object is data (lintian's
-    # shared-library-is-executable is right about it).
-    install(DIRECTORY "${FOX_BUILD_DIR_${platform}}/lib/"
-            DESTINATION
-              "${CMAKE_INSTALL_LIBDIR}/grazraetsel/${platform}"
-            FILE_PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
-            FILES_MATCHING PATTERN "libFOX-2.0.so.*"
-            PATTERN "CMakeFiles" EXCLUDE
-            PATTERN "generated" EXCLUDE
-            PATTERN "protocols" EXCLUDE)
+    install(TARGETS "grazraetsel_${platform}" RUNTIME DESTINATION ".")
+    # libFOX-2.0.dll and anything FOX linked against it (codec DLLs, if the
+    # MinGW sysroot has them) - globbed rather than listed, so a build with
+    # zlib/libjpeg does not silently ship an exe that cannot start.
+    file(GLOB _fox_dlls CONFIGURE_DEPENDS
+         "${FOX_BUILD_DIR_${platform}}/bin/*.dll")
+    install(FILES ${_fox_dlls} DESTINATION ".")
   endforeach()
+  install(TARGETS pdfrip RUNTIME DESTINATION ".")
+
+  # The MinGW runtime the exe and the FOX DLL import. Where the DLLs live
+  # depends on the distribution (Arch: <prefix>/bin, Fedora: sysroot/bin), so
+  # they are searched for and skipped when a build links statically.
+  set(GRZ_MINGW_RUNTIME_DLLS "")
+  foreach(_dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
+    if(NOT GRZ_MINGW_RUNTIME_DLL_${_dll})
+      find_file(GRZ_MINGW_RUNTIME_DLL_${_dll} NAMES ${_dll}
+                PATHS "${MINGW_SYSROOT}/bin" "/usr/${MINGW_TOOLCHAIN_PREFIX}/bin"
+                NO_DEFAULT_PATH)
+    endif()
+    if(GRZ_MINGW_RUNTIME_DLL_${_dll})
+      list(APPEND GRZ_MINGW_RUNTIME_DLLS "${GRZ_MINGW_RUNTIME_DLL_${_dll}}")
+    endif()
+  endforeach()
+  install(FILES ${GRZ_MINGW_RUNTIME_DLLS} DESTINATION ".")
+  install(FILES resources/icons/Uhrturm_Graz.ico DESTINATION ".")
+  install(FILES README.md LICENCE.txt NOTICE.md VERSION.txt DESTINATION ".")
+else()
+  # The launcher in bin/ picks the variant; the variants live in
+  # <libdir>/grazraetsel/<platform>/, each in its own directory together with the
+  # FOX library it links to. libdir rather than libexec because Arch treats
+  # /usr/libexec as a non-standard path and its namcap rejects ELF files there,
+  # while Debian, Fedora and Arch all accept private libraries under
+  # /usr/lib/<package>.
+  install(TARGETS pdfrip RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+  foreach(platform IN LISTS GRZ_PLATFORMS)
+    install(TARGETS "grazraetsel_${platform}"
+            RUNTIME DESTINATION
+              "${CMAKE_INSTALL_LIBDIR}/grazraetsel/${platform}")
+  endforeach()
+
+  # FOX is packaged by no distribution, so it is shipped beside the binary.
+  # install(DIRECTORY) keeps the symlink chain (.so.N -> .so.N.M.K) as symlinks
+  # and PATTERN "*.so.*" leaves the unversioned development symlink behind; the
+  # three EXCLUDE patterns are FOX's build-tree scratch directories, which
+  # FILES_MATCHING alone would still create as empty directories.
+  if(NOT FOX_LINK_TARGET)
+    foreach(platform IN LISTS GRZ_PLATFORMS)
+      # FILE_PERMISSIONS has to come before the PATTERNs: FOX builds the
+      # library 0755, and a shared object is data (lintian's
+      # shared-library-is-executable is right about it).
+      install(DIRECTORY "${FOX_BUILD_DIR_${platform}}/lib/"
+              DESTINATION
+                "${CMAKE_INSTALL_LIBDIR}/grazraetsel/${platform}"
+              FILE_PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+              FILES_MATCHING PATTERN "libFOX-2.0.so.*"
+              PATTERN "CMakeFiles" EXCLUDE
+              PATTERN "generated" EXCLUDE
+              PATTERN "protocols" EXCLUDE)
+    endforeach()
+  endif()
+
+  # The launcher is generated because it needs the relative path to the variant
+  # directories, so that an installed tree stays relocatable.
+  file(RELATIVE_PATH GRZ_VARIANTDIR_REL
+       "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_LIBDIR}/grazraetsel")
+  set(GRZ_VARIANTDIR "${CMAKE_INSTALL_LIBDIR}/grazraetsel")
+  configure_file(packaging/grazraetsel.sh.in
+                 "${CMAKE_BINARY_DIR}/grazraetsel" @ONLY)
+  # configure_file writes a plain file; the build tree copy is meant to be
+  # runnable too (install(PROGRAMS) fixes it up for the install tree).
+  file(CHMOD "${CMAKE_BINARY_DIR}/grazraetsel"
+       PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+                   GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+  install(PROGRAMS "${CMAKE_BINARY_DIR}/grazraetsel"
+          DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
+  install(FILES packaging/grazraetsel.desktop
+          DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+  # The whole hicolor tree, so a menu that asks for a 16, 22, 32 or 48 px icon
+  # gets one instead of a 256 px image scaled down by the toolkit.
+  install(DIRECTORY resources/icons/hicolor/
+          DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor")
+  install(FILES README.md LICENCE.txt NOTICE.md VERSION.txt
+          DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 endif()
-
-# The launcher is generated because it needs the relative path to the variant
-# directories, so that an installed tree stays relocatable.
-file(RELATIVE_PATH GRZ_VARIANTDIR_REL
-     "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_LIBDIR}/grazraetsel")
-set(GRZ_VARIANTDIR "${CMAKE_INSTALL_LIBDIR}/grazraetsel")
-configure_file(packaging/grazraetsel.sh.in
-               "${CMAKE_BINARY_DIR}/grazraetsel" @ONLY)
-# configure_file writes a plain file; the build tree copy is meant to be
-# runnable too (install(PROGRAMS) fixes it up for the install tree).
-file(CHMOD "${CMAKE_BINARY_DIR}/grazraetsel"
-     PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
-                 GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-install(PROGRAMS "${CMAKE_BINARY_DIR}/grazraetsel"
-        DESTINATION "${CMAKE_INSTALL_BINDIR}")
-
-install(FILES packaging/grazraetsel.desktop
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
-# The whole hicolor tree, so a menu that asks for a 16, 22, 32 or 48 px icon
-# gets one instead of a 256 px image scaled down by the toolkit.
-install(DIRECTORY resources/icons/hicolor/
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor")
-install(FILES README.md LICENCE.txt NOTICE.md VERSION.txt
-        DESTINATION "${CMAKE_INSTALL_DOCDIR}")
