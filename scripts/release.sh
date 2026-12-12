@@ -77,10 +77,16 @@ if git -C "$ROOT" submodule status -- extern/fox-toolkit-phase2 2>/dev/null |
   exit 1
 fi
 
+# The tag name is a contract with two other things: the CI workflow triggers on
+# v* and packaging/arch/PKGBUILD sources "git+...#tag=v$pkgver". A release
+# without the tag builds fine locally and then fails to reach either.
 if git -C "$ROOT" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
   echo "==> tag v$VERSION is present"
 else
-  echo "warning: no tag v$VERSION; the About box will show commit $COMMIT" >&2
+  echo "warning: no tag v$VERSION" >&2
+  echo "         the AUR package and the CI workflow both look for v$VERSION," >&2
+  echo "         and the About box will show commit $COMMIT instead of the version" >&2
+  echo "         create it with: git tag -a v$VERSION -m 'GRAZWORTRÄTSEL-Ripper $VERSION'" >&2
 fi
 
 if [ "$win_only" = yes ]; then

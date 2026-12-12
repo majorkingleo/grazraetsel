@@ -44,6 +44,7 @@ So the plan is, in this order: a real build system → prune the dependency set
 | D2 | **Disable every FOX feature this app does not use.** | Removes `libjxl`, `libtiff`, `libwebp`, `libcups`, `libGL`, `libEGL`, `libwayland-egl` from the dependency set; shrinks build deps in every recipe. |
 | D3 | **Two FOX builds (wayland + x11) and a dispatcher** at install time. | `FOX_PLATFORM` is compile-time. One binary cannot serve both session types, and "runs on Linux" must not silently mean "runs on Wayland sessions only". |
 | D4 | **No binary tarball.** | Package formats only. The AUR source `PKGBUILD` uses `git+… #tag=vX.Y.Z` with `submodules=1`; GitHub's auto tarballs do not contain submodules, so no archive has to be produced by hand. |
+| D9 | **Release tags are `vX.Y.Z`.** | Three things depend on that name: `packaging/arch/PKGBUILD` (`#tag=v$pkgver`), the CI trigger (`tags: v*`) and the precondition check in `scripts/release.sh`. A bare `1.0.0` tag builds locally and reaches neither the AUR package nor CI. The tag has to be pushed - both clone from GitHub. |
 | D5 | **In-app "Create Desktop Icon"/"Create Start Menu Entry" stays Windows-only.** On Linux the desktop entry and icons are installed by the package; the application installs nothing. | Under a package (and later under AppImage) an absolute path written by the app is wrong or stale. Deletes `desktopicon.cpp`'s non-Win32 half instead of maintaining it. |
 | D6 | Private FOX and the two variants in `<libdir>/grazraetsel/<platform>/`, `RPATH=$ORIGIN`. | FOX 2 is packaged by no distribution (Debian ships FOX 1.6), so every package must carry it. A private dir avoids a clash with a future system FOX, keeps the two platform builds apart (same soname `libFOX-2.0.so.0`), and satisfies LGPL-3 replaceability because it stays a shared object. `<libdir>` and not `/usr/libexec`: Arch's namcap rejects ELF files outside `/usr/bin`, `/usr/lib`, `/usr/share`, while Debian, Fedora and Arch all accept private libraries under `/usr/lib/<package>`. |
 | D7 | Build packages inside the oldest supported distro container. | Sets the glibc floor (Ubuntu 22.04 → glibc 2.35) and gives the exact sonames the package will link. This is the only way the `.deb` is installable everywhere current. |
@@ -467,10 +468,9 @@ items that need something this machine does not have:
    the repository, so the export-to-cache-directory path has never been
    exercised end to end; everything up to the export call is covered by the
    GUI smoke test.
-2. **The `v` tag** (P4). `packaging/arch/PKGBUILD` sources `#tag=v$pkgver` and
-   `scripts/release.sh` looks for `v$VERSION`, but the repository carries the
-   tag `1.0.0`. One of the two has to change before the AUR package can fetch
-   its source.
+2. ~~**The `v` tag** (P4).~~ Done: `v1.0.0` is created (annotated, on the release
+   commit) and D9 records the convention. The old bare `1.0.0` tag still exists
+   on the remote and should be deleted to avoid two names for one release.
 3. **The clean-chroot AUR build** (P4). `packaging/container/build-arch-chroot.sh`
    is written and documented, but devtools' `mkarchroot` cannot assemble its
    chroot inside Docker here (`unshare` and `pacstrap`'s bind mounts). It needs
