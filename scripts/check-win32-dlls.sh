@@ -66,27 +66,40 @@ imports() {
   "$OBJDUMP" -p "$file" 2>/dev/null | sed -n 's/^\s*DLL Name: //p'
 }
 
-wanted=$(
+collect_imports() {
   for file in "$target"/*.exe "$target"/*.dll; do
     imports "$file"
   done | sort -u
-)
+}
 
 status=0
-for dll in $wanted; do
-  is_system_dll "$dll" && continue
-  [ -f "$target/$dll" ] && continue
 
+# The closure is transitive: libstdc++-6.dll imports libwinpthread-1.dll, and
+# that one is only discovered after libstdc++ has been copied in. So resolve
+# round by round until nothing new appears.
+round=0
+while [ "$round" -lt 8 ]; do
+  round=$((round + 1))
   copied=no
-  for dir in "${copy_from[@]}"; do
-    if [ -f "$dir/$dll" ]; then
-      cp -f "$dir/$dll" "$target/"
-      echo "   + $dll (from $dir)"
-      copied=yes
-      break
-    fi
+  for dll in $(collect_imports); do
+    is_system_dll "$dll" && continue
+    [ -f "$target/$dll" ] && continue
+    for dir in "${copy_from[@]}"; do
+      if [ -f "$dir/$dll" ]; then
+        cp -f "$dir/$dll" "$target/"
+        echo "   + $dll (from $dir)"
+        copied=yes
+        break
+      fi
+    done
   done
-  if [ "$copied" = no ]; then
+  [ "$copied" = no ] && break
+done
+
+# Whatever is still missing now is really missing.
+for dll in $(collect_imports); do
+  is_system_dll "$dll" && continue
+  if [ ! -f "$target/$dll" ]; then
     echo "   missing $dll"
     status=1
   fi
@@ -97,6 +110,7 @@ if [ "$status" -eq 0 ]; then
 else
   echo "error: $target would not start on Windows" >&2
   echo "       install the MinGW runtime packages (for Fedora: mingw64-libstdc++," >&2
-  echo "       mingw64-libgcc, and mingw64-zlib/mingw64-libjpeg-turbo if FOX found them)" >&2
+  echo "       mingw64-libgcc, mingw64-libwinpthread, and mingw64-zlib/" >&2
+  echo "       mingw64-libjpeg-turbo if FOX found them)" >&2
 fi
 exit "$status"
