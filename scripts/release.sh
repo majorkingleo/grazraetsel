@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
 #
-# Build the Windows release archive.
+# Build the release artifacts.
 #
-#   scripts/release.sh --win-only --skip-test
+#   scripts/release.sh --win-only --skip-test   the Windows zip
+#   scripts/release.sh --linux                  .deb, .rpm, Arch package, AppImage
+#   scripts/release.sh --all                    both
 #
-# What it does:
+# What it does for Windows:
 #   1. refuse a dirty working tree; warn if VERSION.txt has no matching tag
 #   2. run scripts/build-win32.sh (regenerates version.h from VERSION.txt + HEAD)
 #   3. run the Wine GUI smoke test, unless --skip-test
 #   4. stage the exes, runtime DLLs, icon and the licence files, strip them
 #   5. write dist/grazraetsel-<version>-win64.zip and its .sha256
 #
-# Linux packaging is still open (TODO): it needs a .tar.gz that preserves the
-# libFOX-2.0.so symlink chain, the executable bits and Uhrturm_Graz.png.
+# What it does for Linux: installs nothing by hand - scripts/build-package.sh
+# builds each package in the container that matches it, verifies it there and
+# leaves it in dist/. There is no binary tarball on purpose; the AppImage is
+# the "download and run" artifact.
 #
 # Options:
-#   --win-only   Windows build (currently the only implemented target)
+#   --win-only   only the Windows zip
+#   --linux      only the Linux packages (implies no Windows build)
+#   --all        Windows zip and Linux packages
 #   --skip-test  skip the Wine smoke test
 #   -h|--help    show this help
 #
@@ -30,21 +36,23 @@ OUT="$ROOT/build-win32"
 STRIP=${STRIP:-x86_64-w64-mingw32-strip}
 
 win_only=no
+linux_only=no
 skip_tests=no
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --win-only) win_only=yes; shift ;;
-    --linux-only|--linux)
-      echo "error: Linux packaging is not implemented yet (TODO)" >&2
-      echo "       it needs a .tar.gz with the libFOX symlink chain and the icon" >&2
-      exit 2 ;;
+    --linux|--linux-only) linux_only=yes; shift ;;
+    --all) win_only=yes; linux_only=yes; shift ;;
     --skip-test|--skip-tests) skip_tests=yes; shift ;;
     -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "error: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
-[ "$win_only" = yes ] || echo "==> no target given, building Windows only (Linux: TODO)"
+if [ "$win_only" = no ] && [ "$linux_only" = no ]; then
+  win_only=yes
+  echo "==> no target given, building the Windows zip (--linux for the packages)"
+fi
 
 VERSION=$("$ROOT/scripts/gen-version.sh" --print)
 COMMIT=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
@@ -74,6 +82,8 @@ if git -C "$ROOT" rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
 else
   echo "warning: no tag v$VERSION; the About box will show commit $COMMIT" >&2
 fi
+
+if [ "$win_only" = yes ]; then
 
 # ---- build -----------------------------------------------------------------
 echo "==> building the Win32 binaries"
@@ -147,11 +157,23 @@ PY
 fi
 (cd "$DIST" && sha256sum "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
 
-echo "== release ready ============================================"
+echo "== windows release ready ===================================="
 ls -l "$ZIP" "$ZIP.sha256"
 cat "$ZIP.sha256"
+echo
+
+fi
+
+# ---- linux ------------------------------------------------------------------
+if [ "$linux_only" = yes ]; then
+  echo "==> building the Linux packages (containers, verified on install)"
+  "$ROOT/scripts/build-package.sh" --target all
+fi
+
+echo "== release ready ============================================"
 echo "version $VERSION, commit $COMMIT"
-echo "Linux packaging: TODO (see the header of this script)"
+ls -l "$DIST"/*.zip "$DIST"/*.deb "$DIST"/*.rpm "$DIST"/*.pkg.tar.zst \
+      "$DIST"/*.AppImage 2>/dev/null || true
 echo
 echo "MuPDF is AGPL-3.0: publish the corresponding source (or a written"
 echo "offer) together with these binaries; FOX stays a replaceable DLL."

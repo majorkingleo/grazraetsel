@@ -218,32 +218,46 @@ render with fallback glyphs); grazer.at embeds its fonts. Changing the flags
 needs `--clean`, because `ar` keeps members that are no longer in the object
 list.
 
-## Releasing (Windows)
+## Releasing
+
+One script, three ways to use it:
 
 ```bash
-scripts/release.sh --win-only --skip-test
+scripts/release.sh --win-only --skip-test   # the Windows zip
+scripts/release.sh --linux                  # .deb, .rpm, Arch package, AppImage
+scripts/release.sh --all                    # both
 ```
 
-The script refuses a dirty working tree, initializes nothing by itself but
-stops with the right command if the FOX submodule is missing, and warns when
-`VERSION.txt` has no matching `vX.Y.Z` tag. It then builds with
-`scripts/build-win32.sh`, runs the Wine smoke test unless `--skip-test`, and
-packages
+`--linux` only calls `scripts/build-package.sh --target all`: each package is
+built in the container that matches it and verified by installing it there, so
+there is nothing to stage by hand. Everything lands in `dist/`:
 
 ```
-dist/grazraetsel-<version>-win64/
-  grazraetsel.exe, pdfrip.exe, libFOX-2.0.dll,
-  libgcc_s_seh-1.dll, libstdc++-6.dll, libwinpthread-1.dll,
-  Uhrturm_Graz.ico, README.md, LICENCE.txt, NOTICE.md, VERSION.txt
-dist/grazraetsel-<version>-win64.zip
-dist/grazraetsel-<version>-win64.zip.sha256
+dist/grazraetsel-<version>-win64.zip      + .sha256
+dist/grazraetsel_<version>_amd64.deb
+dist/grazraetsel-<version>-1.fc41.x86_64.rpm
+dist/grazraetsel-<version>-1-x86_64.pkg.tar.zst
+dist/GRAZWORTRÄTSEL-Ripper-<version>-x86_64.AppImage
+dist/SHA256SUMS.*
 ```
 
-The staged executables and the FOX DLL are stripped (the DLL keeps
-debug info from FOX's CMake build otherwise). Linux packaging is planned in
-`docs/packaging-plan.md`: `.deb`, `.rpm`, an AUR `PKGBUILD` and an AppImage,
-no binary tarball. MuPDF is AGPL-3.0, so publish the corresponding source (or
-a written offer) with the binaries.
+There is no Linux binary tarball on purpose: the packages are for installing,
+the AppImage for running without installing it.
+
+The Windows half refuses a dirty working tree, stops with the right command if
+the FOX submodule is missing, and warns when `VERSION.txt` has no matching
+`vX.Y.Z` tag. It builds with `scripts/build-win32.sh`, runs the Wine smoke test
+unless `--skip-test`, and strips the staged executables and the FOX DLL (the
+DLL keeps debug info from FOX's CMake build otherwise).
+
+Pushing a `v*` tag makes `.github/workflows/release.yml` do the same in CI and
+open a draft release with all artifacts and checksums. The packaging plan, the
+open items and the traps found along the way are in
+`docs/packaging-plan.md`.
+
+MuPDF is AGPL-3.0, so publish the corresponding source (or a written offer)
+with the binaries; the application source stays BSD-3-Clause and FOX stays a
+replaceable shared object.
 
 ## Testing under Wine
 

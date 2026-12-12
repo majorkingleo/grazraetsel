@@ -1,7 +1,8 @@
 # Linux packaging plan
 
-Status: **in progress**. P1 is done: CMake build, install rules with the
-freedesktop layout, and the XDG file locations. P2 and later are planned.
+Status: **implemented** for P1 to P7, with the open items listed at the end of
+§11. Everything below was measured on the machine described in §0, except the
+CI workflow, which has not run yet.
 
 This document replaces the "Linux packaging is still open (TODO)" note in
 `README.md` and in `scripts/release.sh`.
@@ -427,9 +428,9 @@ not change the app's own BSD-3 source licence.
 - [ ] the workflow has not run yet: it is the one thing in this plan that cannot be executed here (YAML parses, the commands are the same ones verified by hand). The first tag push is the test, and `win64` in particular has never run in CI - the local Wine smoke test covers the binary, not this job
 
 **P7 — documentation**
-- [ ] `README.md`: "Releasing (Windows)" → "Releasing"; drop the `.tar.gz` TODO, document packages, the dispatcher, `GRZ_PLATFORM`, and Wayland/X11 support
-- [ ] `scripts/release.sh`: remove the `--linux` "not implemented" stub, wire it to the container build; delete the tar.gz paragraph
-- [ ] this document marked `Status: implemented`, with the numbers actually measured
+- [x] `README.md`: "Releasing (Windows)" → "Releasing", with the three ways to call `scripts/release.sh`, the list of artifacts, the dispatcher and `GRZ_PLATFORM`, and the two platform variants in the build and install tables
+- [x] `scripts/release.sh`: `--linux` and `--all` build through `scripts/build-package.sh`; the "not implemented" stub and the `.tar.gz` paragraph are gone, and no-argument runs still mean "Windows only" but now say so
+- [x] this document marked implemented, with the numbers measured along the way
 
 **P8 — optional later**
 - [ ] MinGW toolchain file so the same CMake builds `grazraetsel.exe`, and `scripts/release.sh --win-only` uses it (single build system for all targets)
@@ -456,3 +457,25 @@ not change the app's own BSD-3 source licence.
    needs no review and no app ID beyond `io.github.<user>.Grazraetsel`, but
    only reaches users who already have Flatpak. Flathub reaches everyone and
    takes a review cycle per release.
+
+## 13. What is still open
+
+Everything else in this plan is done and verified on this host. These are the
+items that need something this machine does not have:
+
+1. **"Open in viewer" against a real PDF** (P1, P5). `sample_data/` is not in
+   the repository, so the export-to-cache-directory path has never been
+   exercised end to end; everything up to the export call is covered by the
+   GUI smoke test.
+2. **The `v` tag** (P4). `packaging/arch/PKGBUILD` sources `#tag=v$pkgver` and
+   `scripts/release.sh` looks for `v$VERSION`, but the repository carries the
+   tag `1.0.0`. One of the two has to change before the AUR package can fetch
+   its source.
+3. **The clean-chroot AUR build** (P4). `packaging/container/build-arch-chroot.sh`
+   is written and documented, but devtools' `mkarchroot` cannot assemble its
+   chroot inside Docker here (`unshare` and `pacstrap`'s bind mounts). It needs
+   an Arch host.
+4. **The CI workflow** (P6). YAML parses, the commands are the ones verified by
+   hand, but no job has run; `win64` in particular has never run in CI.
+5. **Windows packaging as a package** (not planned). The zip stays, and the
+   Win32 build still ships FOX with every codec until P8 moves it onto CMake.
