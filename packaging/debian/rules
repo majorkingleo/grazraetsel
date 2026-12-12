@@ -27,8 +27,16 @@ GRZ_DEPS_FLAGS := \
 	dh $@ --buildsystem=cmake --builddirectory=build/debian
 
 # This is a CMake project; the autotools helpers found configure scripts in
-# the vendored trees and would rewrite files under extern/.
+# the vendored trees and rewrote extern/fox-toolkit-phase2/fox-1.7.95/
+# config.guess and config.sub with the container's copies, which leaves the
+# submodule dirty and makes release.sh refuse to run. Both the update and its
+# clean-up step are disabled.
 override_dh_autoreconf:
+override_dh_autoreconf_clean:
+# dh_update_autotools_config is the one that actually did it: it copies
+# /usr/share/misc/config.{guess,sub} over every configure script it finds,
+# including the ones in the vendored Fox 1.7 tree.
+override_dh_update_autotools_config:
 
 override_dh_auto_configure:
 	scripts/fetch-mupdf.sh
