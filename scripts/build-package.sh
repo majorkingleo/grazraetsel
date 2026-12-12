@@ -6,6 +6,7 @@
 #   scripts/build-package.sh --target rpm        # Fedora       -> .rpm
 #   scripts/build-package.sh --target arch       # Arch         -> .pkg.tar.zst
 #   scripts/build-package.sh --target appimage   # Ubuntu 22.04 -> .AppImage
+#   scripts/build-package.sh --target win64      # Fedora       -> .zip
 #   scripts/build-package.sh --target all
 #
 # The container definitions and the recipes they run are checked in under
@@ -59,9 +60,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$targets" in
-  deb|rpm|arch|appimage) target_list=("$targets") ;;
+  deb|rpm|arch|appimage|win64) target_list=("$targets") ;;
   all) target_list=(deb rpm arch appimage) ;;
-  *) echo "error: --target must be deb, rpm, arch, appimage or all" >&2; exit 2 ;;
+  *) echo "error: --target must be deb, rpm, arch, appimage, win64 or all" >&2; exit 2 ;;
 esac
 
 if [ -z "$engine" ]; then
@@ -118,6 +119,7 @@ container_stem() {
     rpm) echo fedora ;;
     arch) echo arch ;;
     appimage) echo appimage ;;
+    win64) echo fedora-win64 ;;
     *) echo "$1" ;;
   esac
 }
@@ -183,6 +185,7 @@ for target in "${target_list[@]}"; do
     # built on, so it is checked in the current LTS.
     case "$target" in
       appimage) base="ubuntu:24.04" ;;
+      win64) base="" ;;   # nothing to install into; the closure script inspects the zip
       *) base=$(base_image "$target") ;;
     esac
     if [ -n "$base" ]; then

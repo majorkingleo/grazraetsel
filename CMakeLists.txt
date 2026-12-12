@@ -152,11 +152,16 @@ if(GRZ_MUPDF_SOURCE STREQUAL "")
       "  with -DGRZ_DEPS=vendored")
   endif()
   if(NOT EXISTS "${MUPDF_BUILD_DIR}/libmupdf.a")
+    if(WIN32)
+      set(_mupdf_script "scripts/build-mupdf-mingw.sh")
+    else()
+      set(_mupdf_script "scripts/build-mupdf-linux.sh")
+    endif()
     message(FATAL_ERROR
       "MuPDF is not built yet: ${MUPDF_BUILD_DIR}/libmupdf.a is missing.\n"
-      "  run: scripts/build-mupdf-linux.sh\n"
-      "  or install the MuPDF development package and reconfigure with\n"
-      "  -DGRZ_DEPS=system")
+      "  run: ${_mupdf_script}\n"
+      "  or scripts/build-win32.sh --deps / scripts/build-linux.sh --deps\n"
+      "  (or install the MuPDF development package and use -DGRZ_DEPS=system)")
   endif()
   # Preset the module's cache entries: the archives live next to the build
   # tree's OUT directory, which no PATH_SUFFIX guess would find.
@@ -361,21 +366,11 @@ if(WIN32)
   endforeach()
   install(TARGETS pdfrip RUNTIME DESTINATION ".")
 
-  # The MinGW runtime the exe and the FOX DLL import. Where the DLLs live
-  # depends on the distribution (Arch: <prefix>/bin, Fedora: sysroot/bin), so
-  # they are searched for and skipped when a build links statically.
-  set(GRZ_MINGW_RUNTIME_DLLS "")
-  foreach(_dll libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
-    if(NOT GRZ_MINGW_RUNTIME_DLL_${_dll})
-      find_file(GRZ_MINGW_RUNTIME_DLL_${_dll} NAMES ${_dll}
-                PATHS "${MINGW_SYSROOT}/bin" "/usr/${MINGW_TOOLCHAIN_PREFIX}/bin"
-                NO_DEFAULT_PATH)
-    endif()
-    if(GRZ_MINGW_RUNTIME_DLL_${_dll})
-      list(APPEND GRZ_MINGW_RUNTIME_DLLS "${GRZ_MINGW_RUNTIME_DLL_${_dll}}")
-    endif()
-  endforeach()
-  install(FILES ${GRZ_MINGW_RUNTIME_DLLS} DESTINATION ".")
+  # The MinGW runtime DLLs the binaries import are *not* listed here: which of
+  # them a build needs depends on how the distribution's MinGW links (Arch
+  # links libstdc++ dynamically, Fedora statically), so scripts/build-win32.sh
+  # derives the set from the built binaries after the install and copies what
+  # is missing. A hardcoded list is wrong on one of the two.
   install(FILES resources/icons/Uhrturm_Graz.ico DESTINATION ".")
   install(FILES README.md LICENCE.txt NOTICE.md VERSION.txt DESTINATION ".")
 else()

@@ -27,9 +27,11 @@
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-SRC="$ROOT/extern/mupdf"
-OUT_REL="build/mingw"
-OUT_ABS="$SRC/$OUT_REL"
+# MUPDF_SRC / MUPDF_BUILD_DIR: a container keeps both outside the mounted
+# source tree, so a container build cannot overwrite the host's (the same pair
+# scripts/build-mupdf-linux.sh accepts).
+SRC="${MUPDF_SRC:-$ROOT/extern/mupdf}"
+OUT_ABS="${MUPDF_BUILD_DIR:-$SRC/build/mingw}"
 JOBS=$(nproc 2>/dev/null || echo 4)
 # Environment, not a make argument: a command line CFLAGS= replaces
 # the Makefile's CFLAGS += -O2 -DNDEBUG lines.
@@ -73,7 +75,7 @@ echo "==============================================================="
 # used instead and the library keeps a plain SSE2 baseline.
 CFLAGS="$MUPDF_CFLAGS" make -C "$SRC" -j"$JOBS" \
   OS=mingw32 \
-  OUT="$OUT_REL" \
+  OUT="$OUT_ABS" \
   build=release \
   XCFLAGS=-DARCH_HAS_SSE=0 \
   CC=x86_64-w64-mingw32-gcc \
