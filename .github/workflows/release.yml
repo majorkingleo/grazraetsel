@@ -1,0 +1,132 @@
+name: release
+
+# Builds every artifact for a tag: the packages in the containers that match
+# them, the AppImage, and the Windows zip. The jobs call the same scripts the
+# maintainer runs locally, so there is no second set of package lists to keep
+# in sync (see packaging/container/*).
+#
+# Nothing is uploaded anywhere until the "publish" job runs, which needs all
+# builds to succeed.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Keep the log readable: our scripts already print what matters.
+  DOCKER_BUILDKIT: '1'
+
+jobs:
+  package:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each target builds and verifies in the container that matches it; the
+        # driver needs Docker, which the runner provides.
+        target: [deb, rpm, arch, appimage]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0      # gen-version.sh wants the commit date
+
+      - name: build and verify
+        run: ./scripts/build-package.sh --target ${{ matrix.target }}
+
+      - name: checksums
+        run: |
+          # One file per target: the artifacts are merged into one directory
+          # for the release, so a shared name would overwrite the others.
+          cd dist
+          for file in *.deb *.rpm *.pkg.tar.zst *.AppImage; do
+            [ -f "$file" ] && sha256sum "$file" >> "SHA256SUMS.${{ matrix.target }}"
+          done
+          cat "SHA256SUMS.${{ matrix.target }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pkg.tar.zst
+            dist/*.AppImage
+            dist/SHA256SUMS.*
+          if-no-files-found: error
+
+  win64:
+    name: win64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-mingw-w64-x86-64-posix \
+            mingw-w64-tools \
+            ninja-build \
+            pkg-config \
+            curl \
+            zip
+
+      - name: dependencies and application
+        run: |
+          # The Windows dependencies are built with the repository's own
+          # scripts; MuPDF is downloaded on the first run.
+          ./scripts/build-mupdf-mingw.sh
+          ./extern/fox-toolkit-phase2/scripts/build-fox2-mingw-cross.sh \
+            --cmake --release
+          ./scripts/release.sh --win-only --skip-test
+
+      - name: checksums
+        run: |
+          cd dist
+          sha256sum *.zip >> SHA256SUMS.win64
+          cat SHA256SUMS.win64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win64
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.*
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: [package, win64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: list
+        run: ls -l dist
+
+      - name: release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pkg.tar.zst
+            dist/*.AppImage
+            dist/*.zip
+            dist/SHA256SUMS.*
+          fail_on_unmatched_files: false
+          draft: true
+          generate_release_notes: true

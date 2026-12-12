@@ -421,7 +421,10 @@ not change the app's own BSD-3 source licence.
 - [ ] "Open in viewer" from the AppImage reaches the host viewer (the export lands in `~/.cache/grazraetsel/`, which the host can read) - needs a real PDF and a viewer, like the open P1 item
 
 **P6 — CI**
-- [ ] tag push produces `.deb`, `.rpm`, AppImage, `win64.zip` and checksums on the release page
+- [x] `.github/workflows/release.yml` on `v*` tags (and manual dispatch): a matrix job builds and verifies `deb`, `rpm`, `arch` and `appimage` by calling `scripts/build-package.sh` - the same script the maintainer runs, so the package lists in `packaging/container/` stay the only copy - plus a `win64` job that runs the repository's MinGW and Wine-free build (`build-mupdf-mingw.sh`, `build-fox2-mingw-cross.sh`, `release.sh --win-only --skip-test`)
+- [x] checksums are written per target (`SHA256SUMS.<target>`): the artifacts are merged into one directory for the release, where a shared file name would overwrite the others
+- [x] the release is created as a draft by `softprops/action-gh-release` with generated notes, so a broken job cannot publish anything (`publish` needs all builds)
+- [ ] the workflow has not run yet: it is the one thing in this plan that cannot be executed here (YAML parses, the commands are the same ones verified by hand). The first tag push is the test, and `win64` in particular has never run in CI - the local Wine smoke test covers the binary, not this job
 
 **P7 — documentation**
 - [ ] `README.md`: "Releasing (Windows)" → "Releasing"; drop the `.tar.gz` TODO, document packages, the dispatcher, `GRZ_PLATFORM`, and Wayland/X11 support
