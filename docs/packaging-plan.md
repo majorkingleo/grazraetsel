@@ -464,8 +464,29 @@ not change the app's own BSD-3 source licence.
 - [x] verified: `--win-only --skip-test` produced
       `grazraetsel-1.0.0-win64.zip` (13 MB) with the eleven expected files, and
       `pdfrip.exe` extracted from that zip prints its usage under Wine
-- [ ] the `win64` CI job uses this path in a Fedora container (packaged
-      zlib/libjpeg for MinGW, no cross-compiling), which also settles HPCON
+- [x] the Windows zip is built by its own container target
+      (`packaging/container/fedora-win64.Dockerfile`, `--target win64`): Fedora
+      is the only one of the three distributions that packages MinGW zlib and
+      libjpeg, and it keeps the runtime DLLs in separate packages, so the image
+      lists `mingw64-libstdc++`, `mingw64-libgcc`, `mingw64-zlib` and
+      `mingw64-libjpeg-turbo` explicitly
+- [x] HPCON is settled in `cmake/toolchain-mingw-w64.cmake`
+      (`NTDDI_VERSION=0x0A000006`), so Fedora 42's headers 12.0.0 work and the
+      CI base image can stay a stable release
+- [x] **the DLL question, answered by measurement**: which MinGW runtime DLLs a
+      build needs is not a fixed list. Arch links `libstdc++`/`libgcc`
+      dynamically and has no MinGW zlib/libjpeg at all; Ubuntu links them
+      statically; Fedora links dynamically, ships the DLLs in separate packages,
+      and its FOX build *does* import `zlib1.dll` and `libjpeg-62.dll`.
+      `scripts/check-win32-dlls.sh` therefore reads the imports of the built
+      binaries, resolves them transitively (`libstdc++-6.dll` imports
+      `libwinpthread-1.dll`), copies what it finds in the MinGW sysroot and
+      fails the build when something is missing — a zip that would not start is
+      a build error, not a user report
+- [x] verified: `scripts/build-package.sh --target win64` produces a 20.6 MB zip
+      with 13 files and a complete DLL closure; the same directory built on this
+      host (Arch) needs `libwinpthread-1.dll` too, which the first single-pass
+      version of the check missed
 
 **P9 — optional later: Flatpak**
 - [ ] `packaging/flatpak/io.github.<user>.Grazraetsel.yml` (sources pinned: MuPDF `archive` + FOX `git`), AppStream metainfo, 256 px icon
